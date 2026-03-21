@@ -17,15 +17,17 @@ export default function SignInScreen() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSend = async () => {
     if (!email.trim()) return;
     setLoading(true);
+    setError(null);
     try {
       await signInWithMagicLink(email.trim().toLowerCase());
       setSent(true);
     } catch (e: any) {
-      Alert.alert('Error', e.message ?? 'Something went wrong');
+      setError(e.message ?? 'Something went wrong');
     } finally {
       setLoading(false);
     }
@@ -63,6 +65,7 @@ export default function SignInScreen() {
               keyboardType="email-address"
               autoComplete="email"
             />
+            {error && <Text style={styles.errorText}>{error}</Text>}
             <TouchableOpacity
               style={[styles.button, loading && styles.buttonDisabled]}
               onPress={handleSend}
@@ -147,6 +150,11 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     color: Colors.muted,
     lineHeight: 22,
+  },
+  errorText: {
+    fontSize: FontSize.sm,
+    color: Colors.danger,
+    marginTop: Spacing.xs,
   },
   resend: {
     fontSize: FontSize.sm,
