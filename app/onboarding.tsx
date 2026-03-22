@@ -7,12 +7,11 @@ import {
   StyleSheet,
   ScrollView,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '../lib/AuthContext';
 import { createHousehold } from '../services/auth';
-import { addChild } from '../services/children';
+import { addChild as addChildService } from '../services/children';
 import { Colors, Spacing, FontSize, Radius } from '../constants/theme';
 import SizeChartModal from '../components/SizeChartModal';
 
@@ -101,41 +100,73 @@ const SHOE_SIZE_GROUPS = [
   },
 ];
 
+interface ChildEntry {
+  name: string;
+  birthMonth: string;
+  birthYear: string;
+  clothingSizeId: string;
+  shoeSizeId: string;
+  lookAhead: number;
+}
+
+const emptyChild = (): ChildEntry => ({
+  name: '', birthMonth: '', birthYear: '',
+  clothingSizeId: '', shoeSizeId: '', lookAhead: 3,
+});
+
 export default function OnboardingScreen() {
   const { user, refreshHousehold } = useAuth();
   const [householdName, setHouseholdName] = useState('');
-  const [childName, setChildName] = useState('');
-  const [birthYear, setBirthYear] = useState('');
-  const [birthMonth, setBirthMonth] = useState('');
-  const [clothingSizeId, setClothingSizeId] = useState('');
-  const [shoeSizeId, setShoeSizeId] = useState('');
-  const [lookAhead, setLookAhead] = useState(3);
+  const [children, setChildren] = useState<ChildEntry[]>([emptyChild()]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [sizeChartTab, setSizeChartTab] = useState<'clothing' | 'shoes'>('shoes');
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
 
+  const updateChild = (index: number, patch: Partial<ChildEntry>) => {
+    setChildren((prev) => prev.map((c, i) => i === index ? { ...c, ...patch } : c));
+  };
+
+  const addChild = () => setChildren((prev) => [...prev, emptyChild()]);
+
+  const removeChild = (index: number) => {
+    if (children.length === 1) return;
+    setChildren((prev) => prev.filter((_, i) => i !== index));
+  };
+
   const handleFinish = async () => {
-    if (!householdName.trim() || !childName.trim() || !clothingSizeId || !shoeSizeId) {
-      Alert.alert('Missing info', 'Please fill in all fields');
+    setError(null);
+    if (!householdName.trim()) {
+      setError('Please enter a household name');
       return;
+    }
+    for (const child of children) {
+      if (!child.name.trim() || !child.clothingSizeId || !child.shoeSizeId) {
+        setError('Please fill in a name and select clothing and shoe sizes for each child');
+        return;
+      }
     }
     if (!user) return;
 
     setLoading(true);
     try {
       const household = await createHousehold(householdName.trim(), user.id);
-      await addChild({
-        household_id: household.id,
-        name: childName.trim(),
-        birth_date: `${birthYear}-${birthMonth.padStart(2, '0')}-01`,
-        current_clothing_size_id: clothingSizeId,
-        current_shoe_size_id: shoeSizeId,
-        look_ahead_count: lookAhead,
-      });
+      for (const child of children) {
+        await addChildService({
+          household_id: household.id,
+          name: child.name.trim(),
+          birth_date: child.birthYear && child.birthMonth
+            ? `${child.birthYear}-${child.birthMonth.padStart(2, '0')}-01`
+            : new Date().toISOString().slice(0, 10),
+          current_clothing_size_id: child.clothingSizeId,
+          current_shoe_size_id: child.shoeSizeId,
+          look_ahead_count: child.lookAhead,
+        });
+      }
       await refreshHousehold();
-      router.replace('/(tabs)/gaps');
+      router.replace('/(tabs)/staples');
     } catch (e: any) {
-      Alert.alert('Error', e.message ?? 'Something went wrong');
+      setError(e.message ?? 'Something went wrong');
     } finally {
       setLoading(false);
     }
@@ -146,8 +177,10 @@ export default function OnboardingScreen() {
       <Text style={styles.title}>Welcome to Next Size</Text>
       <Text style={styles.subtitle}>Let's set up your household</Text>
 
-      <View style={styles.section}>
-        <Text style={styles.label}>Household name</Text>
+      {/* Household */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Household</Text>
+        <Text style={styles.label}>Name</Text>
         <TextInput
           style={styles.input}
           value={householdName}
@@ -157,108 +190,138 @@ export default function OnboardingScreen() {
         />
       </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>First child</Text>
-        <Text style={styles.label}>Name</Text>
-        <TextInput
-          style={styles.input}
-          value={childName}
-          onChangeText={setChildName}
-          placeholder="Child's name"
-          placeholderTextColor={Colors.muted}
-        />
+      {/* Children */}
+      {children.map((child, index) => (
+        <View key={index} style={styles.card}>
+          <View style={styles.cardTitleRow}>
+            <Text style={styles.cardTitle}>
+              {children.length === 1 ? 'Child' : `Child ${index + 1}`}
+            </Text>
+            {children.length > 1 && (
+              <TouchableOpacity onPress={() => removeChild(index)}>
+                <Text style={styles.removeText}>Remove</Text>
+              </TouchableOpacity>
+            )}
+          </View>
 
-        <Text style={styles.label}>Birth month & year</Text>
-        <View style={styles.row}>
+          <Text style={styles.label}>Name</Text>
           <TextInput
-            style={[styles.input, styles.inputSmall]}
-            value={birthMonth}
-            onChangeText={setBirthMonth}
-            placeholder="MM"
+            style={styles.input}
+            value={child.name}
+            onChangeText={(v) => updateChild(index, { name: v })}
+            placeholder="Child's name"
             placeholderTextColor={Colors.muted}
-            keyboardType="number-pad"
-            maxLength={2}
           />
-          <TextInput
-            style={[styles.input, styles.inputMedium]}
-            value={birthYear}
-            onChangeText={setBirthYear}
-            placeholder="YYYY"
-            placeholderTextColor={Colors.muted}
-            keyboardType="number-pad"
-            maxLength={4}
-          />
-        </View>
 
-        <View style={styles.labelRow}>
-          <Text style={styles.label}>Current clothing size (US)</Text>
-          <TouchableOpacity onPress={() => { setSizeChartTab('clothing'); setSizeChartOpen(true); }}>
-            <Text style={styles.chartLink}>Size chart</Text>
-          </TouchableOpacity>
-        </View>
-        {CLOTHING_SIZE_GROUPS.map((group) => (
-          <View key={group.group} style={styles.sizeGroup}>
-            <Text style={styles.sizeGroupLabel}>{group.group}</Text>
-            <View style={styles.pills}>
-              {group.sizes.map((s) => (
+          <Text style={styles.label}>Birth month & year</Text>
+          <View style={styles.row}>
+            <TextInput
+              style={[styles.input, styles.inputSmall]}
+              value={child.birthMonth}
+              onChangeText={(v) => updateChild(index, { birthMonth: v })}
+              placeholder="MM"
+              placeholderTextColor={Colors.muted}
+              keyboardType="number-pad"
+              maxLength={2}
+            />
+            <TextInput
+              style={[styles.input, styles.inputMedium]}
+              value={child.birthYear}
+              onChangeText={(v) => updateChild(index, { birthYear: v })}
+              placeholder="YYYY"
+              placeholderTextColor={Colors.muted}
+              keyboardType="number-pad"
+              maxLength={4}
+            />
+          </View>
+
+          {/* Clothing size */}
+          <View style={styles.sizeSection}>
+            <View style={styles.labelRow}>
+              <Text style={styles.sizeSectionTitle}>Clothing size (US)</Text>
+              <TouchableOpacity onPress={() => { setSizeChartTab('clothing'); setSizeChartOpen(true); }}>
+                <Text style={styles.chartLink}>Size chart</Text>
+              </TouchableOpacity>
+            </View>
+            {CLOTHING_SIZE_GROUPS.map((group) => (
+              <View key={group.group} style={styles.sizeGroup}>
+                <Text style={styles.sizeGroupLabel}>{group.group}</Text>
+                <View style={styles.pills}>
+                  {group.sizes.map((s) => (
+                    <TouchableOpacity
+                      key={s.id}
+                      style={[styles.pill, child.clothingSizeId === s.id && styles.pillActive]}
+                      onPress={() => updateChild(index, { clothingSizeId: s.id })}
+                    >
+                      <Text style={[styles.pillText, child.clothingSizeId === s.id && styles.pillTextActive]}>
+                        {s.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            ))}
+          </View>
+
+          {/* Shoe size */}
+          <View style={styles.sizeSection}>
+            <View style={styles.labelRow}>
+              <Text style={styles.sizeSectionTitle}>Shoe size (US)</Text>
+              <TouchableOpacity onPress={() => { setSizeChartTab('shoes'); setSizeChartOpen(true); }}>
+                <Text style={styles.chartLink}>Size chart</Text>
+              </TouchableOpacity>
+            </View>
+            {SHOE_SIZE_GROUPS.map((group) => (
+              <View key={group.group} style={styles.sizeGroup}>
+                <Text style={styles.sizeGroupLabel}>{group.group}</Text>
+                <View style={styles.pills}>
+                  {group.sizes.map((s) => (
+                    <TouchableOpacity
+                      key={s.id}
+                      style={[styles.pill, child.shoeSizeId === s.id && styles.pillActive]}
+                      onPress={() => updateChild(index, { shoeSizeId: s.id })}
+                    >
+                      <Text style={[styles.pillText, child.shoeSizeId === s.id && styles.pillTextActive]}>
+                        {s.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            ))}
+          </View>
+
+          {/* Look ahead */}
+          <View style={styles.sizeSection}>
+            <Text style={styles.sizeSectionTitle}>Sizes to plan ahead ({child.lookAhead})</Text>
+            <Text style={styles.lookAheadHint}>How many sizes beyond current to track gaps for</Text>
+            <View style={styles.row}>
+              {[1, 2, 3, 4, 5].map((n) => (
                 <TouchableOpacity
-                  key={s.id}
-                  style={[styles.pill, clothingSizeId === s.id && styles.pillActive]}
-                  onPress={() => setClothingSizeId(s.id)}
+                  key={n}
+                  style={[styles.pill, child.lookAhead === n && styles.pillActive]}
+                  onPress={() => updateChild(index, { lookAhead: n })}
                 >
-                  <Text style={[styles.pillText, clothingSizeId === s.id && styles.pillTextActive]}>
-                    {s.label}
-                  </Text>
+                  <Text style={[styles.pillText, child.lookAhead === n && styles.pillTextActive]}>{n}</Text>
                 </TouchableOpacity>
               ))}
             </View>
           </View>
-        ))}
-
-        <View style={styles.labelRow}>
-          <Text style={styles.label}>Current shoe size (US)</Text>
-          <TouchableOpacity onPress={() => { setSizeChartTab('shoes'); setSizeChartOpen(true); }}>
-            <Text style={styles.chartLink}>Size chart</Text>
-          </TouchableOpacity>
         </View>
-        {SHOE_SIZE_GROUPS.map((group) => (
-          <View key={group.group} style={styles.sizeGroup}>
-            <Text style={styles.sizeGroupLabel}>{group.group}</Text>
-            <View style={styles.pills}>
-              {group.sizes.map((s) => (
-                <TouchableOpacity
-                  key={s.id}
-                  style={[styles.pill, shoeSizeId === s.id && styles.pillActive]}
-                  onPress={() => setShoeSizeId(s.id)}
-                >
-                  <Text style={[styles.pillText, shoeSizeId === s.id && styles.pillTextActive]}>
-                    {s.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        ))}
+      ))}
 
-        <Text style={styles.label}>Sizes to plan ahead ({lookAhead})</Text>
-        <View style={styles.row}>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <TouchableOpacity
-              key={n}
-              style={[styles.pill, lookAhead === n && styles.pillActive]}
-              onPress={() => setLookAhead(n)}
-            >
-              <Text style={[styles.pillText, lookAhead === n && styles.pillTextActive]}>{n}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
+      {/* Add another child */}
+      <TouchableOpacity style={styles.addChildButton} onPress={addChild}>
+        <Text style={styles.addChildText}>+ Add another child</Text>
+      </TouchableOpacity>
 
       <SizeChartModal
         visible={sizeChartOpen}
         onClose={() => setSizeChartOpen(false)}
         initialTab={sizeChartTab}
       />
+
+      {error && <Text style={styles.errorText}>{error}</Text>}
 
       <TouchableOpacity
         style={[styles.button, loading && styles.buttonDisabled]}
@@ -321,4 +384,34 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.6 },
   buttonText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '600' },
+  card: {
+    backgroundColor: Colors.white,
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+    marginBottom: Spacing.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  cardTitle: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.charcoal },
+  cardTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.sm },
+  removeText: { fontSize: FontSize.sm, color: Colors.amber, fontWeight: '600' },
+  sizeSection: {
+    marginTop: Spacing.lg,
+    paddingTop: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  sizeSectionTitle: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.charcoal, marginBottom: Spacing.xs },
+  lookAheadHint: { fontSize: FontSize.xs, color: Colors.muted, marginBottom: Spacing.sm },
+  addChildButton: {
+    borderWidth: 1.5,
+    borderColor: Colors.forestGreen,
+    borderRadius: Radius.md,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginBottom: Spacing.lg,
+    borderStyle: 'dashed',
+  },
+  addChildText: { fontSize: FontSize.md, color: Colors.forestGreen, fontWeight: '600' },
+  errorText: { fontSize: FontSize.sm, color: Colors.danger, textAlign: 'center', marginBottom: Spacing.sm },
 });

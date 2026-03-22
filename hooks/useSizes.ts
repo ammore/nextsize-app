@@ -9,6 +9,7 @@ export function useSizes() {
     supabase
       .from('size')
       .select('*')
+      .in('unit', ['months', 'T', 'kids'])
       .order('sort_order')
       .then(({ data }) => { if (data) setSizes(data); });
   }, []);

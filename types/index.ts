@@ -4,6 +4,7 @@ export type ItemGroup = 'clothing' | 'shoe';
 export interface Household {
   id: string;
   name: string;
+  plan: 'free' | 'pro';
   created_at: string;
 }
 
@@ -35,9 +36,9 @@ export interface Child {
   id: string;
   household_id: string;
   name: string;
-  birth_date: string;
-  current_clothing_size_id: string;
-  current_shoe_size_id: string;
+  birth_date: string | null;
+  current_clothing_size_id: string | null;
+  current_shoe_size_id: string | null;
   look_ahead_count: number;
 }
 
@@ -98,6 +99,7 @@ export interface Item {
   brand_id: string;
   source_id: string;
   condition: Condition;
+  fit_size_id: string | null;
   photo_url: string | null;
   notes: string | null;
   created_at: string;

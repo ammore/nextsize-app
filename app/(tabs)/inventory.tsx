@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,14 +7,16 @@ import {
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
-  Alert,
+  Platform,
 } from 'react-native';
 import { useAuth } from '../../lib/AuthContext';
 import { useInventory } from '../../hooks/useInventory';
 import { useStaples } from '../../hooks/useStaples';
 import { useSizes } from '../../hooks/useSizes';
 import LogItemModal from '../../components/LogItemModal';
+import VoiceInventoryModal from '../../components/VoiceInventoryModal';
 import { deleteItem } from '../../services/inventory';
+import { supabase } from '../../lib/supabase';
 import { Colors, Spacing, FontSize, Radius } from '../../constants/theme';
 import { Item } from '../../types';
 
@@ -32,8 +34,32 @@ export default function InventoryScreen() {
   const { staples } = useStaples(household?.id ?? null);
   const { labelFor: sizeLabel } = useSizes();
   const [logModalOpen, setLogModalOpen] = useState(false);
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [logItemTypeId, setLogItemTypeId] = useState<string | undefined>();
   const [logItemTypeLabel, setLogItemTypeLabel] = useState<string | undefined>();
+  const [lookups, setLookups] = useState<{
+    brands: { id: string; label: string }[];
+    sources: { id: string; label: string }[];
+    itemTypes: { id: string; label: string }[];
+    sizes: { id: string; label: string }[];
+  }>({ brands: [], sources: [], itemTypes: [], sizes: [] });
+
+  useEffect(() => {
+    if (!household) return;
+    Promise.all([
+      supabase.from('brand').select('id, label').or(`household_id.is.null,household_id.eq.${household.id}`).order('label'),
+      supabase.from('source').select('id, label').or(`household_id.is.null,household_id.eq.${household.id}`).order('label'),
+      supabase.from('item_type').select('id, label').eq('household_id', household.id).order('label'),
+      supabase.from('size').select('id, label, sort_order').in('unit', ['months', 'T', 'kids']).order('sort_order'),
+    ]).then(([b, s, t, sz]) => {
+      setLookups({
+        brands: b.data ?? [],
+        sources: s.data ?? [],
+        itemTypes: t.data ?? [],
+        sizes: sz.data ?? [],
+      });
+    });
+  }, [household?.id]);
 
   // Build a label map for item types
   const itemTypeLabels = useMemo(() => {
@@ -62,34 +88,42 @@ export default function InventoryScreen() {
     setLogModalOpen(true);
   };
 
-  const handleDelete = (item: Item) => {
-    Alert.alert('Remove item', 'Remove this item from your inventory?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteItem(item.id);
-          refresh();
-        },
-      },
-    ]);
+  const handleDelete = async (item: Item) => {
+    if (Platform.OS === 'web') {
+      if (!window.confirm('Remove this item from your inventory?')) return;
+      await deleteItem(item.id);
+      refresh();
+    } else {
+      const { Alert } = require('react-native');
+      Alert.alert('Remove item', 'Remove this item from your inventory?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: async () => { await deleteItem(item.id); refresh(); } },
+      ]);
+    }
   };
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Inventory</Text>
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={() => {
-            setLogItemTypeId(undefined);
-            setLogItemTypeLabel(undefined);
-            setLogModalOpen(true);
-          }}
-        >
-          <Text style={styles.addButtonText}>+ Log item</Text>
-        </TouchableOpacity>
+        <View style={styles.headerButtons}>
+          <TouchableOpacity
+            style={styles.micButton}
+            onPress={() => setVoiceModalOpen(true)}
+          >
+            <Text style={styles.micButtonText}>🎙</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.addButton}
+            onPress={() => {
+              setLogItemTypeId(undefined);
+              setLogItemTypeLabel(undefined);
+              setLogModalOpen(true);
+            }}
+          >
+            <Text style={styles.addButtonText}>+ Log item</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {loading ? (
@@ -142,6 +176,18 @@ export default function InventoryScreen() {
           prefillItemTypeLabel={logItemTypeLabel}
         />
       )}
+      {household && (
+        <VoiceInventoryModal
+          visible={voiceModalOpen}
+          onClose={() => setVoiceModalOpen(false)}
+          onSaved={refresh}
+          householdId={household.id}
+          brands={lookups.brands}
+          sources={lookups.sources}
+          itemTypes={lookups.itemTypes}
+          sizes={lookups.sizes}
+        />
+      )}
     </View>
   );
 }
@@ -178,6 +224,18 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.md,
   },
   title: { fontSize: FontSize.xxl, fontWeight: '700', color: Colors.charcoal },
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  micButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.cream,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micButtonText: { fontSize: 18 },
   addButton: {
     backgroundColor: Colors.forestGreen,
     paddingHorizontal: Spacing.md,

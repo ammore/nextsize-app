@@ -42,7 +42,7 @@ export async function getGaps(
   // Fetch all items for this household
   const { data: items, error: iErr } = await supabase
     .from('item')
-    .select('item_type_id, size_id, child_id')
+    .select('item_type_id, size_id, fit_size_id, child_id')
     .eq('household_id', householdId);
   if (iErr) throw iErr;
 
@@ -83,9 +83,10 @@ export async function getGaps(
         target = target * (childrenInSize[sizeId]?.length ?? 1);
       }
 
-      // Count items owned
+      // Count items owned — use fit_size_id when set, fall back to size_id
       const have = (items ?? []).filter(
-        (i) => i.item_type_id === staple.id && i.size_id === sizeId
+        (i) => i.item_type_id === staple.id &&
+          (i.fit_size_id ?? i.size_id) === sizeId
       ).length;
 
       const gap = target - have;

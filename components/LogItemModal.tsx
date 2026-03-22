@@ -55,8 +55,10 @@ export default function LogItemModal({
   const [brandId, setBrandId] = useState('');
   const [sourceId, setSourceId] = useState('');
   const [condition, setCondition] = useState<Condition>('good');
+  const [fitSizeId, setFitSizeId] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [sizeError, setSizeError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -65,6 +67,7 @@ export default function LogItemModal({
     setBrandId('');
     setSourceId('');
     setCondition('good');
+    setFitSizeId('');
     setNotes('');
     loadLookups();
   }, [visible]);
@@ -74,12 +77,16 @@ export default function LogItemModal({
       supabase.from('brand').select('id, label').or(`household_id.is.null,household_id.eq.${householdId}`).order('label'),
       supabase.from('source').select('id, label').or(`household_id.is.null,household_id.eq.${householdId}`).order('label'),
       supabase.from('item_type').select('id, label').eq('household_id', householdId).order('label'),
-      supabase.from('size').select('id, label, sort_order').order('sort_order'),
+      supabase.from('size').select('id, label, sort_order').in('unit', ['months', 'T', 'kids']).order('sort_order'),
     ]);
     if (brandsRes.data) setBrands(brandsRes.data);
     if (sourcesRes.data) setSources(sourcesRes.data);
     if (itemTypesRes.data) setItemTypes(itemTypesRes.data);
-    if (sizesRes.data) setSizes(sizesRes.data);
+    if (sizesRes.data) {
+      setSizes(sizesRes.data);
+    } else if (sizesRes.error) {
+      setSizeError(`Size load failed: ${sizesRes.error.message}`);
+    }
   };
 
   const handleSave = async () => {
@@ -93,6 +100,7 @@ export default function LogItemModal({
         household_id: householdId,
         item_type_id: itemTypeId,
         size_id: sizeId,
+        fit_size_id: fitSizeId || null,
         brand_id: brandId,
         source_id: sourceId,
         condition,
@@ -150,7 +158,9 @@ export default function LogItemModal({
 
         {/* Size */}
         <Text style={styles.label}>Size</Text>
-        {prefillSizeId ? (
+        {sizeError ? (
+          <Text style={styles.errorText}>{sizeError}</Text>
+        ) : prefillSizeId ? (
           <View style={styles.prefilled}>
             <Text style={styles.prefilledText}>{prefillSizeLabel}</Text>
           </View>
@@ -167,8 +177,27 @@ export default function LogItemModal({
                 </Text>
               </TouchableOpacity>
             ))}
+            {sizes.length === 0 && (
+              <Text style={styles.errorText}>No sizes loaded — run migration 007 in Supabase SQL editor.</Text>
+            )}
           </View>
         )}
+
+        {/* Actual fit size */}
+        <Text style={styles.label}>Actual fit size <Text style={styles.labelOptional}>(optional — if different from tag)</Text></Text>
+        <View style={styles.pills}>
+          {[{ id: '', label: 'Same as tag' }, ...sizes].map((s) => (
+            <TouchableOpacity
+              key={s.id}
+              style={[styles.pill, fitSizeId === s.id && styles.pillActive]}
+              onPress={() => setFitSizeId(s.id)}
+            >
+              <Text style={[styles.pillText, fitSizeId === s.id && styles.pillTextActive]}>
+                {s.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
 
         {/* Condition */}
         <Text style={styles.label}>Condition</Text>
@@ -251,6 +280,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, backgroundColor: Colors.cream },
   bodyContent: { padding: Spacing.lg, gap: Spacing.xs, paddingBottom: 60 },
   label: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.charcoal, marginTop: Spacing.md },
+  labelOptional: { fontSize: FontSize.xs, fontWeight: '400', color: Colors.muted },
   prefilled: {
     backgroundColor: Colors.forestGreen,
     paddingHorizontal: Spacing.md,
@@ -285,6 +315,7 @@ const styles = StyleSheet.create({
   pillActive: { backgroundColor: Colors.forestGreen, borderColor: Colors.forestGreen },
   pillText: { fontSize: FontSize.sm, color: Colors.charcoal },
   pillTextActive: { color: Colors.white, fontWeight: '600' },
+  errorText: { fontSize: FontSize.xs, color: 'red', marginTop: 4 },
   notesInput: {
     backgroundColor: Colors.white,
     borderWidth: 1,

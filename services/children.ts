@@ -6,7 +6,7 @@ export async function getChildren(householdId: string): Promise<Child[]> {
     .from('child')
     .select('*')
     .eq('household_id', householdId)
-    .order('created_at', { ascending: true });
+    .order('name', { ascending: true });
   if (error) throw error;
   return data ?? [];
 }

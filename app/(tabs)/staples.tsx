@@ -8,7 +8,9 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  Platform,
 } from 'react-native';
+import { router } from 'expo-router';
 import { useAuth } from '../../lib/AuthContext';
 import { useStaples } from '../../hooks/useStaples';
 import {
@@ -68,6 +70,7 @@ export default function StaplesScreen() {
   const [sizeTargets, setSizeTargets] = useState<Record<string, ItemTypeSizeTarget[]>>({});
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryItems, setLibraryItems] = useState<ItemType[]>([]);
+  const [showBanner, setShowBanner] = useState(true);
 
   const grouped = useMemo(() => groupByCategory(staples), [staples]);
 
@@ -94,18 +97,17 @@ export default function StaplesScreen() {
     refresh();
   };
 
-  const handleDelete = (staple: ItemType) => {
-    Alert.alert('Remove staple', `Remove "${staple.label}" from your staples?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteStaple(staple.id);
-          refresh();
-        },
-      },
-    ]);
+  const handleDelete = async (staple: ItemType) => {
+    if (Platform.OS === 'web') {
+      if (!window.confirm(`Remove "${staple.label}" from your staples?`)) return;
+      await deleteStaple(staple.id);
+      refresh();
+    } else {
+      Alert.alert('Remove staple', `Remove "${staple.label}" from your staples?`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: async () => { await deleteStaple(staple.id); refresh(); } },
+      ]);
+    }
   };
 
   const handleSizeTargetChange = async (
@@ -147,6 +149,23 @@ export default function StaplesScreen() {
           <Text style={styles.addButtonText}>+ Add</Text>
         </TouchableOpacity>
       </View>
+
+      {showBanner && (
+        <View style={styles.banner}>
+          <View style={styles.bannerText}>
+            <Text style={styles.bannerTitle}>Review your staples</Text>
+            <Text style={styles.bannerBody}>These are the items you want to keep stocked. Adjust targets, then head to Gap Analysis to see what you need.</Text>
+          </View>
+          <View style={styles.bannerActions}>
+            <TouchableOpacity style={styles.bannerButton} onPress={() => { setShowBanner(false); router.push('/(tabs)/gaps'); }}>
+              <Text style={styles.bannerButtonText}>Go to gaps →</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setShowBanner(false)}>
+              <Text style={styles.bannerDismiss}>Dismiss</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {loading ? (
         <View style={styles.center}>
@@ -472,4 +491,21 @@ const styles = StyleSheet.create({
   },
   libraryRowLabel: { fontSize: FontSize.sm, color: Colors.charcoal },
   libraryRowAdd: { fontSize: FontSize.sm, color: Colors.forestGreen, fontWeight: '700' },
+  banner: {
+    backgroundColor: Colors.forestGreen,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+  },
+  bannerText: { gap: 2 },
+  bannerTitle: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.white },
+  bannerBody: { fontSize: FontSize.xs, color: Colors.white, opacity: 0.85, lineHeight: 18 },
+  bannerActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  bannerButton: {
+    backgroundColor: Colors.white,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.pill,
+  },
+  bannerButtonText: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.forestGreen },
+  bannerDismiss: { fontSize: FontSize.xs, color: Colors.white, opacity: 0.75 },
 });

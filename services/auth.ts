@@ -20,31 +20,19 @@ export async function getSession() {
 }
 
 export async function createHousehold(name: string, userId: string) {
-  const { data: household, error: hError } = await supabase
-    .from('household')
-    .insert({ name })
-    .select()
-    .single();
-  if (hError) throw hError;
-
-  const { error: mError } = await supabase
-    .from('household_member')
-    .insert({ household_id: household.id, user_id: userId });
-  if (mError) throw mError;
-
-  // Seed default staples for the new household
-  const { error: sError } = await supabase.rpc('seed_household_staples', {
-    p_household_id: household.id,
+  const { data: householdId, error } = await supabase.rpc('create_household_for_user', {
+    p_name: name,
+    p_user_id: userId,
   });
-  if (sError) throw sError;
+  if (error) throw error;
 
-  return household;
+  return { id: householdId as string };
 }
 
 export async function getHousehold(userId: string) {
   const { data, error } = await supabase
     .from('household_member')
-    .select('household_id, household(id, name)')
+    .select('household_id, household(id, name, plan)')
     .eq('user_id', userId)
     .single();
   if (error) return null;
