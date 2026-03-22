@@ -14,39 +14,91 @@ import { useAuth } from '../lib/AuthContext';
 import { createHousehold } from '../services/auth';
 import { addChild } from '../services/children';
 import { Colors, Spacing, FontSize, Radius } from '../constants/theme';
+import SizeChartModal from '../components/SizeChartModal';
 
-const CLOTHING_SIZES = [
-  { id: '20000000-0000-0000-0000-000000000100', label: 'Preemie' },
-  { id: '20000000-0000-0000-0000-000000000101', label: 'Newborn' },
-  { id: '20000000-0000-0000-0000-000000000001', label: '0-3m' },
-  { id: '20000000-0000-0000-0000-000000000002', label: '3-6m' },
-  { id: '20000000-0000-0000-0000-000000000102', label: '6-9m' },
-  { id: '20000000-0000-0000-0000-000000000003', label: '6-12m' },
-  { id: '20000000-0000-0000-0000-000000000004', label: '12-18m' },
-  { id: '20000000-0000-0000-0000-000000000005', label: '18-24m' },
-  { id: '20000000-0000-0000-0000-000000000006', label: '2T' },
-  { id: '20000000-0000-0000-0000-000000000007', label: '3T' },
-  { id: '20000000-0000-0000-0000-000000000008', label: '4T' },
-  { id: '20000000-0000-0000-0000-000000000009', label: '5T' },
-  { id: '20000000-0000-0000-0000-000000000010', label: '6' },
-  { id: '20000000-0000-0000-0000-000000000011', label: '7' },
-  { id: '20000000-0000-0000-0000-000000000012', label: '8' },
-  { id: '20000000-0000-0000-0000-000000000013', label: '10' },
-  { id: '20000000-0000-0000-0000-000000000014', label: '12' },
-  { id: '20000000-0000-0000-0000-000000000103', label: '14' },
-  { id: '20000000-0000-0000-0000-000000000104', label: '16' },
-  { id: '20000000-0000-0000-0000-000000000105', label: '18' },
+const CLOTHING_SIZE_GROUPS = [
+  {
+    group: 'Baby',
+    sizes: [
+      { id: '20000000-0000-0000-0000-000000000100', label: 'Preemie' },
+      { id: '20000000-0000-0000-0000-000000000101', label: 'Newborn' },
+      { id: '20000000-0000-0000-0000-000000000001', label: '0-3m' },
+      { id: '20000000-0000-0000-0000-000000000002', label: '3-6m' },
+      { id: '20000000-0000-0000-0000-000000000102', label: '6-9m' },
+      { id: '20000000-0000-0000-0000-000000000003', label: '6-12m' },
+      { id: '20000000-0000-0000-0000-000000000004', label: '12-18m' },
+      { id: '20000000-0000-0000-0000-000000000005', label: '18-24m' },
+    ],
+  },
+  {
+    group: 'Toddler',
+    sizes: [
+      { id: '20000000-0000-0000-0000-000000000006', label: '2T' },
+      { id: '20000000-0000-0000-0000-000000000007', label: '3T' },
+      { id: '20000000-0000-0000-0000-000000000008', label: '4T' },
+      { id: '20000000-0000-0000-0000-000000000009', label: '5T' },
+    ],
+  },
+  {
+    group: 'Little Kid',
+    sizes: [
+      { id: '20000000-0000-0000-0000-000000000010', label: '6' },
+      { id: '20000000-0000-0000-0000-000000000011', label: '7' },
+      { id: '20000000-0000-0000-0000-000000000012', label: '8' },
+    ],
+  },
+  {
+    group: 'Big Kid',
+    sizes: [
+      { id: '20000000-0000-0000-0000-000000000013', label: '10' },
+      { id: '20000000-0000-0000-0000-000000000014', label: '12' },
+      { id: '20000000-0000-0000-0000-000000000103', label: '14' },
+      { id: '20000000-0000-0000-0000-000000000104', label: '16' },
+      { id: '20000000-0000-0000-0000-000000000105', label: '18' },
+    ],
+  },
 ];
 
-const SHOE_SIZES = [
-  { id: '30000000-0000-0000-0000-000000000001', label: '1' },
-  { id: '30000000-0000-0000-0000-000000000002', label: '2' },
-  { id: '30000000-0000-0000-0000-000000000003', label: '3' },
-  { id: '30000000-0000-0000-0000-000000000004', label: '4' },
-  { id: '30000000-0000-0000-0000-000000000005', label: '5' },
-  { id: '30000000-0000-0000-0000-000000000006', label: '6' },
-  { id: '30000000-0000-0000-0000-000000000007', label: '7' },
-  { id: '30000000-0000-0000-0000-000000000008', label: '8' },
+const SHOE_SIZE_GROUPS = [
+  {
+    group: 'Infant',
+    sizes: [
+      { id: '30000000-0000-0000-0000-000000000001', label: '1' },
+      { id: '30000000-0000-0000-0000-000000000002', label: '2' },
+      { id: '30000000-0000-0000-0000-000000000003', label: '3' },
+      { id: '30000000-0000-0000-0000-000000000004', label: '4' },
+    ],
+  },
+  {
+    group: 'Toddler',
+    sizes: [
+      { id: '30000000-0000-0000-0000-000000000005', label: '5' },
+      { id: '30000000-0000-0000-0000-000000000006', label: '6' },
+      { id: '30000000-0000-0000-0000-000000000007', label: '7' },
+      { id: '30000000-0000-0000-0000-000000000008', label: '8' },
+    ],
+  },
+  {
+    group: 'Little Kid',
+    sizes: [
+      { id: '30000000-0000-0000-0000-000000000009', label: '9' },
+      { id: '30000000-0000-0000-0000-000000000010', label: '10' },
+      { id: '30000000-0000-0000-0000-000000000011', label: '11' },
+      { id: '30000000-0000-0000-0000-000000000012', label: '12' },
+      { id: '30000000-0000-0000-0000-000000000013', label: '12.5' },
+      { id: '30000000-0000-0000-0000-000000000014', label: '13' },
+      { id: '30000000-0000-0000-0000-000000000015', label: '13.5' },
+    ],
+  },
+  {
+    group: 'Big Kid',
+    sizes: [
+      { id: '30000000-0000-0000-0000-000000000016', label: '1Y' },
+      { id: '30000000-0000-0000-0000-000000000017', label: '2Y' },
+      { id: '30000000-0000-0000-0000-000000000018', label: '3Y' },
+      { id: '30000000-0000-0000-0000-000000000019', label: '4Y' },
+    ],
+  },
 ];
 
 export default function OnboardingScreen() {
@@ -59,6 +111,8 @@ export default function OnboardingScreen() {
   const [shoeSizeId, setShoeSizeId] = useState('');
   const [lookAhead, setLookAhead] = useState(3);
   const [loading, setLoading] = useState(false);
+  const [sizeChartTab, setSizeChartTab] = useState<'clothing' | 'shoes'>('shoes');
+  const [sizeChartOpen, setSizeChartOpen] = useState(false);
 
   const handleFinish = async () => {
     if (!householdName.trim() || !childName.trim() || !clothingSizeId || !shoeSizeId) {
@@ -136,35 +190,55 @@ export default function OnboardingScreen() {
           />
         </View>
 
-        <Text style={styles.label}>Current clothing size</Text>
-        <View style={styles.pills}>
-          {CLOTHING_SIZES.map((s) => (
-            <TouchableOpacity
-              key={s.id}
-              style={[styles.pill, clothingSizeId === s.id && styles.pillActive]}
-              onPress={() => setClothingSizeId(s.id)}
-            >
-              <Text style={[styles.pillText, clothingSizeId === s.id && styles.pillTextActive]}>
-                {s.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>Current clothing size (US)</Text>
+          <TouchableOpacity onPress={() => { setSizeChartTab('clothing'); setSizeChartOpen(true); }}>
+            <Text style={styles.chartLink}>Size chart</Text>
+          </TouchableOpacity>
         </View>
+        {CLOTHING_SIZE_GROUPS.map((group) => (
+          <View key={group.group} style={styles.sizeGroup}>
+            <Text style={styles.sizeGroupLabel}>{group.group}</Text>
+            <View style={styles.pills}>
+              {group.sizes.map((s) => (
+                <TouchableOpacity
+                  key={s.id}
+                  style={[styles.pill, clothingSizeId === s.id && styles.pillActive]}
+                  onPress={() => setClothingSizeId(s.id)}
+                >
+                  <Text style={[styles.pillText, clothingSizeId === s.id && styles.pillTextActive]}>
+                    {s.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        ))}
 
-        <Text style={styles.label}>Current shoe size (US)</Text>
-        <View style={styles.pills}>
-          {SHOE_SIZES.map((s) => (
-            <TouchableOpacity
-              key={s.id}
-              style={[styles.pill, shoeSizeId === s.id && styles.pillActive]}
-              onPress={() => setShoeSizeId(s.id)}
-            >
-              <Text style={[styles.pillText, shoeSizeId === s.id && styles.pillTextActive]}>
-                {s.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>Current shoe size (US)</Text>
+          <TouchableOpacity onPress={() => { setSizeChartTab('shoes'); setSizeChartOpen(true); }}>
+            <Text style={styles.chartLink}>Size chart</Text>
+          </TouchableOpacity>
         </View>
+        {SHOE_SIZE_GROUPS.map((group) => (
+          <View key={group.group} style={styles.sizeGroup}>
+            <Text style={styles.sizeGroupLabel}>{group.group}</Text>
+            <View style={styles.pills}>
+              {group.sizes.map((s) => (
+                <TouchableOpacity
+                  key={s.id}
+                  style={[styles.pill, shoeSizeId === s.id && styles.pillActive]}
+                  onPress={() => setShoeSizeId(s.id)}
+                >
+                  <Text style={[styles.pillText, shoeSizeId === s.id && styles.pillTextActive]}>
+                    {s.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        ))}
 
         <Text style={styles.label}>Sizes to plan ahead ({lookAhead})</Text>
         <View style={styles.row}>
@@ -179,6 +253,12 @@ export default function OnboardingScreen() {
           ))}
         </View>
       </View>
+
+      <SizeChartModal
+        visible={sizeChartOpen}
+        onClose={() => setSizeChartOpen(false)}
+        initialTab={sizeChartTab}
+      />
 
       <TouchableOpacity
         style={[styles.button, loading && styles.buttonDisabled]}
@@ -202,7 +282,9 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: FontSize.md, color: Colors.muted, marginTop: Spacing.xs, marginBottom: Spacing.xl },
   section: { marginBottom: Spacing.xl },
   sectionTitle: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.charcoal, marginBottom: Spacing.md },
-  label: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.charcoal, marginTop: Spacing.md, marginBottom: Spacing.xs },
+  labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: Spacing.md, marginBottom: Spacing.xs },
+  label: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.charcoal },
+  chartLink: { fontSize: FontSize.xs, fontWeight: '600', color: Colors.forestGreen },
   input: {
     backgroundColor: Colors.white,
     borderWidth: 1,
@@ -216,6 +298,8 @@ const styles = StyleSheet.create({
   inputSmall: { width: 70 },
   inputMedium: { flex: 1, marginLeft: Spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center' },
+  sizeGroup: { marginTop: Spacing.sm },
+  sizeGroupLabel: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.muted, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: Spacing.xs },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs, marginTop: Spacing.xs },
   pill: {
     paddingHorizontal: Spacing.md,
