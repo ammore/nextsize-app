@@ -1,9 +1,14 @@
+import { Platform } from 'react-native';
 import { supabase } from '../lib/supabase';
 
 export async function signInWithMagicLink(email: string) {
+  const redirectTo = Platform.OS === 'web'
+    ? window.location.origin
+    : 'nextsize://auth/callback';
+
   const { error } = await supabase.auth.signInWithOtp({
     email,
-    options: { shouldCreateUser: true },
+    options: { shouldCreateUser: true, emailRedirectTo: redirectTo },
   });
   if (error) throw error;
 }
