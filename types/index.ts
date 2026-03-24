@@ -1,5 +1,6 @@
 export type Condition = 'new' | 'like_new' | 'good' | 'fair' | 'poor';
 export type ItemGroup = 'clothing' | 'shoe';
+export type Gender = 'girls' | 'boys' | 'unisex';
 
 export interface Household {
   id: string;
@@ -81,6 +82,7 @@ export interface ItemType {
   default_target_qty: number;
   per_child: boolean;
   thrift_ok: boolean;
+  gender: Gender | null;
 }
 
 export interface ItemTypeSizeTarget {
@@ -102,6 +104,7 @@ export interface Item {
   fit_size_id: string | null;
   photo_url: string | null;
   notes: string | null;
+  gender: Gender | null;
   created_at: string;
 }
 

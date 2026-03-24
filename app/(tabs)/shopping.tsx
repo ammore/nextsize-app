@@ -9,6 +9,7 @@ import {
   RefreshControl,
   SectionList,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/AuthContext';
 import { useGaps } from '../../hooks/useGaps';
 import { getShoppingList } from '../../services/gaps';
@@ -17,6 +18,7 @@ import { Colors, Spacing, FontSize, Radius } from '../../constants/theme';
 import { GapRow } from '../../types';
 
 export default function ShoppingScreen() {
+  const insets = useSafeAreaInsets();
   const { household } = useAuth();
   const { gaps, loading, refresh } = useGaps(household?.id ?? null);
   const [logItem, setLogItem] = useState<GapRow | null>(null);
@@ -36,7 +38,7 @@ export default function ShoppingScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <Text style={styles.title}>Shopping List</Text>
         {totalItems > 0 && (
           <Text style={styles.summary}>
@@ -108,7 +110,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.cream },
   header: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: 60,
     paddingBottom: Spacing.md,
   },
   title: { fontSize: FontSize.xxl, fontWeight: '700', color: Colors.charcoal },

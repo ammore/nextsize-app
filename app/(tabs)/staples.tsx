@@ -10,6 +10,7 @@ import {
   Alert,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useAuth } from '../../lib/AuthContext';
 import { useStaples } from '../../hooks/useStaples';
@@ -64,6 +65,7 @@ function groupByCategory(staples: ItemType[]) {
 }
 
 export default function StaplesScreen() {
+  const insets = useSafeAreaInsets();
   const { household } = useAuth();
   const { staples, loading, refresh } = useStaples(household?.id ?? null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -143,7 +145,7 @@ export default function StaplesScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <Text style={styles.title}>Staples</Text>
         <TouchableOpacity style={styles.addButton} onPress={openLibrary}>
           <Text style={styles.addButtonText}>+ Add</Text>
@@ -355,7 +357,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: Spacing.lg,
-    paddingTop: 60,
     paddingBottom: Spacing.md,
   },
   title: { fontSize: FontSize.xxl, fontWeight: '700', color: Colors.charcoal },

@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useAuth } from '../../lib/AuthContext';
 import { useChildren } from '../../hooks/useChildren';
@@ -18,6 +19,7 @@ import { Colors, Spacing, FontSize, Radius } from '../../constants/theme';
 import { GapRow } from '../../types';
 
 export default function GapsScreen() {
+  const insets = useSafeAreaInsets();
   const { household } = useAuth();
   const { children, loading: childrenLoading } = useChildren(household?.id ?? null);
   const [selectedChildId, setSelectedChildId] = useState<string | undefined>(undefined);
@@ -35,7 +37,7 @@ export default function GapsScreen() {
   return (
     <View style={styles.container}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <Text style={styles.title}>Gap Analysis</Text>
         {shoppingCount > 0 && (
           <TouchableOpacity onPress={() => router.push('/(tabs)/shopping')}>
@@ -141,7 +143,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: Spacing.lg,
-    paddingTop: 60,
     paddingBottom: Spacing.md,
     backgroundColor: Colors.cream,
   },

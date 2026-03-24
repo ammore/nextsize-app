@@ -7,22 +7,51 @@ import {
   StyleSheet,
   Platform,
   ActivityIndicator,
+  Share,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/AuthContext';
 import { useChildren } from '../../hooks/useChildren';
 import { useSizes } from '../../hooks/useSizes';
 import { deleteChild } from '../../services/children';
 import { signOut } from '../../services/auth';
+import { supabase } from '../../lib/supabase';
 import ChildModal from '../../components/ChildModal';
 import { Colors, Spacing, FontSize, Radius } from '../../constants/theme';
 import { Child } from '../../types';
 
+const INVITE_BASE_URL = 'https://nextsize-app.vercel.app';
+
+async function createInvite(householdId: string, userId: string): Promise<string> {
+  const token =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+  const { error } = await supabase.from('household_invite').insert({
+    household_id: householdId,
+    invited_by: userId,
+    token,
+    expires_at: expiresAt,
+  });
+  if (error) throw error;
+
+  return `${INVITE_BASE_URL}/?invite=${token}`;
+}
+
 export default function SettingsScreen() {
+  const insets = useSafeAreaInsets();
   const { household, user } = useAuth();
   const { children, loading, error: childrenError, refresh } = useChildren(household?.id ?? null);
   const { labelFor: sizeLabel } = useSizes();
   const [childModalOpen, setChildModalOpen] = useState(false);
   const [editingChild, setEditingChild] = useState<Child | undefined>();
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [inviteLoading, setInviteLoading] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const openAdd = () => { setEditingChild(undefined); setChildModalOpen(true); };
   const openEdit = (child: Child) => { setEditingChild(child); setChildModalOpen(true); };
@@ -40,10 +69,41 @@ export default function SettingsScreen() {
     }
   };
 
+  const handleInvite = async () => {
+    if (!household || !user) return;
+    setInviteLoading(true);
+    setInviteError(null);
+    setInviteLink(null);
+    setCopied(false);
+    try {
+      const link = await createInvite(household.id, user.id);
+      setInviteLink(link);
+    } catch (e: any) {
+      setInviteError(e?.message ?? 'Failed to create invite');
+    } finally {
+      setInviteLoading(false);
+    }
+  };
+
+  const handleCopyOrShare = async () => {
+    if (!inviteLink) return;
+    if (Platform.OS === 'web') {
+      try {
+        await navigator.clipboard.writeText(inviteLink);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      } catch {
+        // fallback: do nothing
+      }
+    } else {
+      await Share.share({ message: inviteLink, url: inviteLink });
+    }
+  };
+
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Settings</Text>
+        <Text style={[styles.title, { paddingTop: insets.top }]}>Settings</Text>
 
         {/* ── Children ── */}
         <View style={styles.section}>
@@ -90,10 +150,39 @@ export default function SettingsScreen() {
 
         {/* ── Account ── */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Account</Text>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Account</Text>
+            <TouchableOpacity
+              style={styles.addButton}
+              onPress={handleInvite}
+              disabled={inviteLoading}
+            >
+              {inviteLoading ? (
+                <ActivityIndicator color={Colors.white} size="small" />
+              ) : (
+                <Text style={styles.addButtonText}>Invite a member</Text>
+              )}
+            </TouchableOpacity>
+          </View>
           {user?.email && <Text style={styles.email}>{user.email}</Text>}
           {household?.name && (
             <Text style={styles.householdName}>Household: {household.name}</Text>
+          )}
+          {inviteError && <Text style={styles.errorText}>{inviteError}</Text>}
+          {inviteLink && (
+            <View style={styles.inviteBox}>
+              <Text style={styles.inviteLabel}>Invite link (expires in 7 days)</Text>
+              <Text style={styles.inviteLink} numberOfLines={1} ellipsizeMode="middle">
+                {inviteLink}
+              </Text>
+              <TouchableOpacity style={styles.copyButton} onPress={handleCopyOrShare}>
+                <Text style={styles.copyButtonText}>
+                  {Platform.OS === 'web'
+                    ? copied ? 'Copied!' : 'Copy link'
+                    : 'Share link'}
+                </Text>
+              </TouchableOpacity>
+            </View>
           )}
         </View>
 
@@ -118,7 +207,7 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.cream },
-  content: { padding: Spacing.lg, paddingTop: 60, paddingBottom: 60, gap: Spacing.xl },
+  content: { padding: Spacing.lg, paddingBottom: 60, gap: Spacing.xl },
 
   title: { fontSize: FontSize.xxl, fontWeight: '700', color: Colors.charcoal },
 
@@ -166,6 +255,26 @@ const styles = StyleSheet.create({
   errorText: { fontSize: FontSize.sm, color: Colors.danger },
   email: { fontSize: FontSize.sm, color: Colors.muted },
   householdName: { fontSize: FontSize.sm, color: Colors.muted },
+
+  inviteBox: {
+    backgroundColor: Colors.white,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  inviteLabel: { fontSize: FontSize.xs, color: Colors.muted, fontWeight: '600' },
+  inviteLink: { fontSize: FontSize.xs, color: Colors.charcoal, fontFamily: 'monospace' },
+  copyButton: {
+    backgroundColor: Colors.forestGreen,
+    borderRadius: Radius.pill,
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    alignSelf: 'flex-start',
+  },
+  copyButtonText: { color: Colors.white, fontSize: FontSize.sm, fontWeight: '600' },
 
   signOut: {
     backgroundColor: Colors.danger,

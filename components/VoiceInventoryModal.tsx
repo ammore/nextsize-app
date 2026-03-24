@@ -12,8 +12,10 @@ import {
 } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { addItem } from '../services/inventory';
+import { bestMatchStaple, normalizeGender } from '../lib/matchStaple';
 import { Colors, Spacing, FontSize, Radius } from '../constants/theme';
-import { Condition } from '../types';
+import { FLAGS } from '../constants/flags';
+import { Condition, Gender } from '../types';
 
 interface ParsedItem {
   name: string;
@@ -22,6 +24,7 @@ interface ParsedItem {
   source: string | null;
   condition: Condition;
   description: string | null;
+  gender: Gender | null;
   itemTypeId: string;
   sizeId: string;
   brandId: string;
@@ -42,48 +45,6 @@ interface Props {
 
 type Screen = 'record' | 'review';
 
-// Keyword → staple category hints for auto-detect
-const STAPLE_KEYWORDS: Record<string, string[]> = {
-  outerwear: ['jacket', 'coat', 'snowsuit', 'snow suit', 'puffer', 'rain', 'anorak', 'windbreaker', 'vest', 'parka'],
-  layers:    ['fleece', 'zip', 'sherpa', 'hoodie', 'sweatshirt', 'pullover'],
-  tops:      ['shirt', 'tee', 'top', 'blouse', 'long sleeve', 'short sleeve', 'onesie', 'bodysuit'],
-  bottoms:   ['pants', 'leggings', 'jeans', 'shorts', 'skirt', 'joggers', 'bib'],
-  swim:      ['swimsuit', 'swim', 'bathing', 'boardshort', 'rashguard'],
-  footwear:  ['shoes', 'boots', 'sandals', 'sneakers', 'slippers', 'crocs', 'clogs', 'kicks'],
-};
-
-function bestMatchStaple(name: string, itemTypes: { id: string; label: string }[]): string {
-  if (!itemTypes.length) return '';
-  const lower = name.toLowerCase();
-
-  // Score each staple: keyword hits + word overlap
-  let best = itemTypes[0];
-  let bestScore = 0;
-
-  for (const staple of itemTypes) {
-    let score = 0;
-    const stapleWords = staple.label.toLowerCase().split(/\s+/);
-    const nameWords = lower.split(/\s+/);
-
-    // Word overlap
-    for (const w of nameWords) {
-      if (stapleWords.includes(w)) score += 2;
-    }
-
-    // Category keyword hints
-    for (const [, keywords] of Object.entries(STAPLE_KEYWORDS)) {
-      const categoryMatch = itemTypes.find((t) =>
-        keywords.some((kw) => t.label.toLowerCase().includes(kw))
-      );
-      if (categoryMatch?.id === staple.id) {
-        if (keywords.some((kw) => lower.includes(kw))) score += 3;
-      }
-    }
-
-    if (score > bestScore) { bestScore = score; best = staple; }
-  }
-  return best.id;
-}
 
 export default function VoiceInventoryModal({
   visible, onClose, onSaved, householdId,
@@ -189,8 +150,11 @@ export default function VoiceInventoryModal({
           sizes.find((s) => s.label.toLowerCase().replace(/\s/g, '') === rawSize.toLowerCase().replace(/\s/g, ''))?.id ??
           sizes[0]?.id ?? '';
 
+        const gender = normalizeGender((item as any).gender ?? null);
+
         return {
           ...item,
+          gender,
           itemTypeId: bestMatchStaple(item.name, itemTypes),
           sizeId,
           brandId:
@@ -279,6 +243,7 @@ export default function VoiceInventoryModal({
           brand_id: brandId,
           source_id: sourceId,
           condition: item.condition,
+          gender: FLAGS.GENDER ? item.gender : undefined,
           child_id: null,
           fit_size_id: null,
           photo_url: null,
@@ -523,6 +488,25 @@ export default function VoiceInventoryModal({
                   </View>
                 </View>
               </View>
+
+              {FLAGS.GENDER && (
+                <>
+                  <Text style={styles.fieldLabel}>Gender</Text>
+                  <View style={styles.conditionPills}>
+                    {([null, 'girls', 'boys', 'unisex'] as (Gender | null)[]).map((g) => (
+                      <TouchableOpacity
+                        key={g ?? 'any'}
+                        style={[styles.conditionPill, item.gender === g && styles.conditionPillActive]}
+                        onPress={() => updateItem(index, { gender: g })}
+                      >
+                        <Text style={[styles.conditionPillText, item.gender === g && styles.conditionPillTextActive]}>
+                          {g === null ? 'Any' : g.charAt(0).toUpperCase() + g.slice(1)}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>
+              )}
             </View>
           ))}
 

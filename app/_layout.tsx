@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { Stack, router, useSegments } from 'expo-router';
 import { AuthProvider, useAuth } from '../lib/AuthContext';
+import { acceptInvite } from '../services/auth';
 
 function RootLayoutNav() {
-  const { session, household, loading } = useAuth();
+  const { session, household, loading, refreshHousehold } = useAuth();
   const segments = useSegments();
 
   useEffect(() => {
@@ -16,7 +18,20 @@ function RootLayoutNav() {
       // Not signed in — go to sign in
       if (!inAuthGroup) router.replace('/(auth)/sign-in');
     } else if (!household) {
-      // Signed in but no household — go to onboarding
+      // Signed in but no household — check for pending invite first
+      if (Platform.OS === 'web') {
+        const pendingToken = sessionStorage.getItem('pendingInvite');
+        if (pendingToken) {
+          sessionStorage.removeItem('pendingInvite');
+          acceptInvite(pendingToken, session.user.id)
+            .then(() => refreshHousehold())
+            .catch(() => {
+              // Invalid/expired invite — fall through to onboarding
+              if (!inOnboarding) router.replace('/onboarding');
+            });
+          return;
+        }
+      }
       if (!inOnboarding) router.replace('/onboarding');
     } else {
       // Signed in with household — go to app

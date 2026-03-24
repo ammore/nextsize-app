@@ -77,9 +77,10 @@ For each item extract:
 - source: where it came from if mentioned — one of: "Bought New", "Thrifted", "Poshmark", "eBay", "FB Marketplace", "Hand-me-down", "Gift", or null
 - condition: one of "new", "like_new", "good", "fair", "poor" — infer from context if possible, default to "good"
 - description: any additional details mentioned (color, pattern, style) as a short phrase, or null if none
+- gender: infer from context if possible — one of "girls", "boys", "unisex", or null if unclear
 
 Return ONLY valid JSON in this exact format, no explanation:
-{"items": [{"name": "...", "brand": null, "size": null, "source": null, "condition": "good", "description": null}]}
+{"items": [{"name": "...", "brand": null, "size": null, "source": null, "condition": "good", "description": null, "gender": null}]}
 
 Transcript: "${transcript}"`,
       }],

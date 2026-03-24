@@ -9,6 +9,7 @@ import {
   RefreshControl,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/AuthContext';
 import { useInventory } from '../../hooks/useInventory';
 import { useStaples } from '../../hooks/useStaples';
@@ -29,12 +30,14 @@ const CONDITION_LABEL: Record<string, string> = {
 };
 
 export default function InventoryScreen() {
+  const insets = useSafeAreaInsets();
   const { household } = useAuth();
   const { items, loading, refresh } = useInventory(household?.id ?? null);
   const { staples } = useStaples(household?.id ?? null);
   const { labelFor: sizeLabel } = useSizes();
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<Item | undefined>();
   const [logItemTypeId, setLogItemTypeId] = useState<string | undefined>();
   const [logItemTypeLabel, setLogItemTypeLabel] = useState<string | undefined>();
   const [lookups, setLookups] = useState<{
@@ -83,8 +86,16 @@ export default function InventoryScreen() {
   }, [items, itemTypeLabels]);
 
   const openLogForType = (typeId: string, label: string) => {
+    setEditingItem(undefined);
     setLogItemTypeId(typeId);
     setLogItemTypeLabel(label);
+    setLogModalOpen(true);
+  };
+
+  const openEditItem = (item: Item) => {
+    setEditingItem(item);
+    setLogItemTypeId(undefined);
+    setLogItemTypeLabel(undefined);
     setLogModalOpen(true);
   };
 
@@ -104,7 +115,7 @@ export default function InventoryScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <Text style={styles.title}>Inventory</Text>
         <View style={styles.headerButtons}>
           <TouchableOpacity
@@ -158,6 +169,7 @@ export default function InventoryScreen() {
                   key={item.id}
                   item={item}
                   sizeLabel={sizeLabel(item.size_id)}
+                  onEdit={() => openEditItem(item)}
                   onDelete={() => handleDelete(item)}
                 />
               ))}
@@ -169,11 +181,12 @@ export default function InventoryScreen() {
       {household && (
         <LogItemModal
           visible={logModalOpen}
-          onClose={() => setLogModalOpen(false)}
+          onClose={() => { setLogModalOpen(false); setEditingItem(undefined); }}
           onSaved={refresh}
           householdId={household.id}
           prefillItemTypeId={logItemTypeId}
           prefillItemTypeLabel={logItemTypeLabel}
+          item={editingItem}
         />
       )}
       {household && (
@@ -192,9 +205,9 @@ export default function InventoryScreen() {
   );
 }
 
-function ItemCard({ item, sizeLabel, onDelete }: { item: Item; sizeLabel: string; onDelete: () => void }) {
+function ItemCard({ item, sizeLabel, onEdit, onDelete }: { item: Item; sizeLabel: string; onEdit: () => void; onDelete: () => void }) {
   return (
-    <TouchableOpacity style={styles.card} onLongPress={onDelete} activeOpacity={0.8}>
+    <TouchableOpacity style={styles.card} onPress={onEdit} onLongPress={onDelete} activeOpacity={0.8}>
       <View style={styles.cardLeft}>
         <View style={styles.photoPlaceholder}>
           <Text style={styles.photoPlaceholderText}>📷</Text>
@@ -208,6 +221,7 @@ function ItemCard({ item, sizeLabel, onDelete }: { item: Item; sizeLabel: string
           <Text style={styles.conditionText}>{CONDITION_LABEL[item.condition] ?? item.condition}</Text>
         </View>
         {item.notes ? <Text style={styles.notes} numberOfLines={1}>{item.notes}</Text> : null}
+        <Text style={styles.editHint}>Tap to edit · Hold to remove</Text>
       </View>
     </TouchableOpacity>
   );
@@ -220,7 +234,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: Spacing.lg,
-    paddingTop: 60,
     paddingBottom: Spacing.md,
   },
   title: { fontSize: FontSize.xxl, fontWeight: '700', color: Colors.charcoal },
@@ -299,4 +312,5 @@ const styles = StyleSheet.create({
   sizePillText: { fontSize: FontSize.xs, fontWeight: '600', color: Colors.charcoal },
   conditionText: { fontSize: FontSize.xs, color: Colors.muted },
   notes: { fontSize: FontSize.xs, color: Colors.muted },
+  editHint: { fontSize: 10, color: Colors.border, marginTop: 2 },
 });

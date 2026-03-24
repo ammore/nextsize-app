@@ -12,9 +12,10 @@ import {
   Platform,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
-import { addItem } from '../services/inventory';
+import { addItem, updateItem } from '../services/inventory';
 import { Colors, Spacing, FontSize, Radius } from '../constants/theme';
-import { Condition } from '../types';
+import { FLAGS } from '../constants/flags';
+import { Condition, Gender, Item } from '../types';
 
 interface Props {
   visible: boolean;
@@ -25,6 +26,7 @@ interface Props {
   prefillItemTypeLabel?: string;
   prefillSizeId?: string;
   prefillSizeLabel?: string;
+  item?: Item; // if provided, editing mode
 }
 
 const CONDITIONS: { value: Condition; label: string }[] = [
@@ -44,7 +46,9 @@ export default function LogItemModal({
   prefillItemTypeLabel,
   prefillSizeId,
   prefillSizeLabel,
+  item,
 }: Props) {
+  const isEditing = !!item;
   const [brands, setBrands] = useState<{ id: string; label: string }[]>([]);
   const [sources, setSources] = useState<{ id: string; label: string }[]>([]);
   const [itemTypes, setItemTypes] = useState<{ id: string; label: string }[]>([]);
@@ -56,19 +60,23 @@ export default function LogItemModal({
   const [sourceId, setSourceId] = useState('');
   const [condition, setCondition] = useState<Condition>('good');
   const [fitSizeId, setFitSizeId] = useState('');
+  const [gender, setGender] = useState<Gender | null>(null);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [sizeError, setSizeError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) return;
-    setItemTypeId(prefillItemTypeId ?? '');
-    setSizeId(prefillSizeId ?? '');
-    setBrandId('');
-    setSourceId('');
-    setCondition('good');
-    setFitSizeId('');
-    setNotes('');
+    // Edit mode pre-fills from item; add mode uses prefill props
+    setItemTypeId(item?.item_type_id ?? prefillItemTypeId ?? '');
+    setSizeId(item?.size_id ?? prefillSizeId ?? '');
+    setBrandId(item?.brand_id ?? '');
+    setSourceId(item?.source_id ?? '');
+    setCondition(item?.condition ?? 'good');
+    setFitSizeId(item?.fit_size_id ?? '');
+    setGender(item?.gender ?? null);
+    setNotes(item?.notes ?? '');
     loadLookups();
   }, [visible]);
 
@@ -91,27 +99,45 @@ export default function LogItemModal({
 
   const handleSave = async () => {
     if (!itemTypeId || !sizeId || !brandId || !sourceId) {
-      Alert.alert('Missing info', 'Please fill in all required fields');
+      const msg = 'Please fill in all required fields';
+      if (Platform.OS === 'web') { setError(msg); return; }
+      Alert.alert('Missing info', msg);
       return;
     }
     setSaving(true);
+    setError(null);
     try {
-      await addItem({
-        household_id: householdId,
-        item_type_id: itemTypeId,
-        size_id: sizeId,
-        fit_size_id: fitSizeId || null,
-        brand_id: brandId,
-        source_id: sourceId,
-        condition,
-        child_id: null,
-        photo_url: null,
-        notes: notes.trim() || null,
-      });
+      if (isEditing) {
+        await updateItem(item!.id, {
+          item_type_id: itemTypeId,
+          size_id: sizeId,
+          fit_size_id: fitSizeId || null,
+          brand_id: brandId,
+          source_id: sourceId,
+          condition,
+          gender: FLAGS.GENDER ? gender : undefined,
+          notes: notes.trim() || null,
+        });
+      } else {
+        await addItem({
+          household_id: householdId,
+          item_type_id: itemTypeId,
+          size_id: sizeId,
+          fit_size_id: fitSizeId || null,
+          brand_id: brandId,
+          source_id: sourceId,
+          condition,
+          gender: FLAGS.GENDER ? gender : undefined,
+          child_id: null,
+          photo_url: null,
+          notes: notes.trim() || null,
+        });
+      }
       onSaved();
       onClose();
     } catch (e: any) {
-      Alert.alert('Error', e.message ?? 'Failed to save item');
+      const msg = e.message ?? 'Failed to save item';
+      if (Platform.OS === 'web') { setError(msg); } else { Alert.alert('Error', msg); }
     } finally {
       setSaving(false);
     }
@@ -123,7 +149,7 @@ export default function LogItemModal({
         <TouchableOpacity onPress={onClose}>
           <Text style={styles.cancel}>Cancel</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>Log Item</Text>
+        <Text style={styles.title}>{isEditing ? 'Edit Item' : 'Log Item'}</Text>
         <TouchableOpacity onPress={handleSave} disabled={saving}>
           {saving ? (
             <ActivityIndicator color={Colors.forestGreen} />
@@ -134,9 +160,11 @@ export default function LogItemModal({
       </View>
 
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+        {error && <Text style={styles.errorText}>{error}</Text>}
+
         {/* Item type */}
         <Text style={styles.label}>Item type</Text>
-        {prefillItemTypeId ? (
+        {prefillItemTypeId && !isEditing ? (
           <View style={styles.prefilled}>
             <Text style={styles.prefilledText}>{prefillItemTypeLabel}</Text>
           </View>
@@ -214,6 +242,26 @@ export default function LogItemModal({
             </TouchableOpacity>
           ))}
         </View>
+
+        {/* Gender */}
+        {FLAGS.GENDER && (
+          <>
+            <Text style={styles.label}>Gender</Text>
+            <View style={styles.pills}>
+              {([null, 'girls', 'boys', 'unisex'] as (Gender | null)[]).map((g) => (
+                <TouchableOpacity
+                  key={g ?? 'any'}
+                  style={[styles.pill, gender === g && styles.pillActive]}
+                  onPress={() => setGender(g)}
+                >
+                  <Text style={[styles.pillText, gender === g && styles.pillTextActive]}>
+                    {g === null ? 'Any' : g.charAt(0).toUpperCase() + g.slice(1)}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </>
+        )}
 
         {/* Brand */}
         <Text style={styles.label}>Brand</Text>
