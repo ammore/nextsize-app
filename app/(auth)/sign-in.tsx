@@ -40,7 +40,6 @@ export default function SignInScreen() {
     >
       <View style={styles.inner}>
         <Text style={styles.appName}>Next Size</Text>
-        <Text style={styles.tagline}>Wardrobe planning for mountain families</Text>
 
         {sent ? (
           <View style={styles.sentBox}>
@@ -99,11 +98,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.forestGreen,
     marginBottom: Spacing.xs,
-  },
-  tagline: {
-    fontSize: FontSize.md,
-    color: Colors.muted,
-    marginBottom: Spacing.xl * 2,
   },
   form: {
     gap: Spacing.sm,

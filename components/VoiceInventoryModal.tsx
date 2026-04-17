@@ -87,6 +87,10 @@ export default function VoiceInventoryModal({
   const startRecording = () => {
     setError(null);
     setTranscript('');
+    if (Platform.OS !== 'web') {
+      setError('Voice logging is currently web-only. Open nextsize.clothing in Chrome to use this feature.');
+      return;
+    }
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
       setError('Speech recognition is not supported in this browser. Try Chrome.');

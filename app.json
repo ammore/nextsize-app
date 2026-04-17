@@ -13,7 +13,11 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.nextsize.app"
+      "bundleIdentifier": "com.nextsize.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "Next Size uses your microphone to log clothing items by voice."
+      }
     },
     "android": {
       "package": "com.nextsize.app",
@@ -32,7 +36,15 @@
     "scheme": "nextsize",
     "plugins": [
       "expo-sqlite",
-      "expo-router"
-    ]
+      "expo-router",
+      "@sentry/react-native"
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "43d41073-9279-4a88-b2b1-4c7749d9616d"
+      }
+    },
+    "owner": "a_moreland"
   }
 }

@@ -1,8 +1,14 @@
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { Stack, router, useSegments } from 'expo-router';
+import * as Sentry from '@sentry/react-native';
 import { AuthProvider, useAuth } from '../lib/AuthContext';
 import { acceptInvite } from '../services/auth';
+
+Sentry.init({
+  dsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
+  enabled: !__DEV__,
+});
 
 function RootLayoutNav() {
   const { session, household, loading, refreshHousehold } = useAuth();
