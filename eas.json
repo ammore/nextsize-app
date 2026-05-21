@@ -6,17 +6,30 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://pgjsiaznngwssxblfkaf.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_s-aZcHuvV3qwOF_1MpNJCg_sRAg_IRS",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://48b85cd651148863d70d610d4015f628@o4511181153501184.ingest.us.sentry.io/4511181162741760"
+      }
     },
     "preview": {
       "distribution": "internal",
       "ios": {
         "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://pgjsiaznngwssxblfkaf.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_s-aZcHuvV3qwOF_1MpNJCg_sRAg_IRS",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://48b85cd651148863d70d610d4015f628@o4511181153501184.ingest.us.sentry.io/4511181162741760"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://pgjsiaznngwssxblfkaf.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_s-aZcHuvV3qwOF_1MpNJCg_sRAg_IRS",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://48b85cd651148863d70d610d4015f628@o4511181153501184.ingest.us.sentry.io/4511181162741760",
         "SENTRY_ORG": "echo-summit-creative",
         "SENTRY_PROJECT": "nextsize-clothing"
       }
