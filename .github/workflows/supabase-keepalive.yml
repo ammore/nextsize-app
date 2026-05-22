@@ -1,0 +1,37 @@
+name: Supabase keep-alive
+
+# Supabase free tier pauses projects after ~7 days of inactivity.
+# This workflow pings the REST API once a day to keep the project active.
+# The anon key is safe to commit (it's the public client-side key — RLS
+# protects all data).
+
+on:
+  schedule:
+    # Daily at 14:00 UTC (07:00 PT). Cron syntax: min hr dom mon dow
+    - cron: '0 14 * * *'
+  workflow_dispatch: # Allow manual runs from the Actions tab
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST API
+        env:
+          SUPABASE_URL: https://pgjsiaznngwssxblfkaf.supabase.co
+          SUPABASE_ANON_KEY: sb_publishable_s-aZcHuvV3qwOF_1MpNJCg_sRAg_IRS
+        run: |
+          set -e
+          # Hit a small public-ish endpoint. Even a 401 counts as activity,
+          # but we want a 2xx so we know the project is reachable.
+          response=$(curl -s -o /tmp/resp.json -w "%{http_code}" \
+            "$SUPABASE_URL/rest/v1/size?select=id&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+
+          echo "HTTP $response"
+          cat /tmp/resp.json
+
+          if [ "$response" != "200" ]; then
+            echo "::error::Supabase ping failed with status $response"
+            exit 1
+          fi
