@@ -17,6 +17,7 @@ import { deleteChild } from '../../services/children';
 import { signOut } from '../../services/auth';
 import { supabase } from '../../lib/supabase';
 import ChildModal from '../../components/ChildModal';
+import FeedbackModal from '../../components/FeedbackModal';
 import { Colors, Spacing, FontSize, Radius } from '../../constants/theme';
 import { Child } from '../../types';
 
@@ -52,6 +53,7 @@ export default function SettingsScreen() {
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const openAdd = () => { setEditingChild(undefined); setChildModalOpen(true); };
   const openEdit = (child: Child) => { setEditingChild(child); setChildModalOpen(true); };
@@ -186,6 +188,14 @@ export default function SettingsScreen() {
           )}
         </View>
 
+        {/* ── Feedback ── */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Feedback</Text>
+          <TouchableOpacity style={styles.feedbackButton} onPress={() => setFeedbackOpen(true)}>
+            <Text style={styles.feedbackButtonText}>Report a problem</Text>
+          </TouchableOpacity>
+        </View>
+
         {/* ── Sign out ── */}
         <TouchableOpacity style={styles.signOut} onPress={signOut}>
           <Text style={styles.signOutText}>Sign out</Text>
@@ -199,6 +209,15 @@ export default function SettingsScreen() {
           onSaved={refresh}
           householdId={household.id}
           child={editingChild}
+        />
+      )}
+
+      {user && (
+        <FeedbackModal
+          visible={feedbackOpen}
+          onClose={() => setFeedbackOpen(false)}
+          userId={user.id}
+          householdId={household?.id ?? null}
         />
       )}
     </View>
@@ -275,6 +294,16 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   copyButtonText: { color: Colors.white, fontSize: FontSize.sm, fontWeight: '600' },
+
+  feedbackButton: {
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingVertical: Spacing.md,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+  },
+  feedbackButtonText: { color: Colors.forestGreen, fontWeight: '600', fontSize: FontSize.md },
 
   signOut: {
     backgroundColor: Colors.danger,

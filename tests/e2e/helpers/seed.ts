@@ -50,6 +50,7 @@ export async function seedTestHousehold(userId: string) {
 }
 
 export async function cleanupTestHousehold(householdId: string) {
+  await admin.from('tester_feedback').delete().eq('household_id', householdId);
   await admin.from('item').delete().eq('household_id', householdId);
   await admin.from('item_type').delete().eq('household_id', householdId);
   await admin.from('child').delete().eq('household_id', householdId);
