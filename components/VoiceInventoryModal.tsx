@@ -13,6 +13,11 @@ import {
 import { supabase } from '../lib/supabase';
 import { addItem } from '../services/inventory';
 import { bestMatchStaple, normalizeGender } from '../lib/matchStaple';
+import {
+  createSpeechRecognizer,
+  isSpeechSupported,
+  SpeechRecognizer,
+} from '../lib/speechRecognition';
 import { Colors, Spacing, FontSize, Radius } from '../constants/theme';
 import { FLAGS } from '../constants/flags';
 import { Condition, Gender } from '../types';
@@ -62,7 +67,7 @@ export default function VoiceInventoryModal({
   const [creatingStaple, setCreatingStaple] = useState(false);
   // Staples created inline during this session (not yet in itemTypes prop)
   const [extraItemTypes, setExtraItemTypes] = useState<{ id: string; label: string }[]>([]);
-  const recognitionRef = useRef<any>(null);
+  const recognizerRef = useRef<SpeechRecognizer | null>(null);
 
   // Merged staple list: prop + any created this session
   const allItemTypes = [...itemTypes, ...extraItemTypes];
@@ -77,50 +82,52 @@ export default function VoiceInventoryModal({
       setNewStapleIndex(null);
       setNewStapleName('');
       setExtraItemTypes([]);
-      if (recognitionRef.current) {
-        recognitionRef.current.stop();
-        recognitionRef.current = null;
+      if (recognizerRef.current) {
+        recognizerRef.current.stop();
+        recognizerRef.current = null;
       }
     }
   }, [visible]);
 
-  const startRecording = () => {
+  const startRecording = async () => {
     setError(null);
     setTranscript('');
-    if (Platform.OS !== 'web') {
-      setError('Voice logging is currently web-only. Open nextsize.clothing in Chrome to use this feature.');
+
+    if (!isSpeechSupported()) {
+      setError(
+        Platform.OS === 'web'
+          ? 'Speech recognition is not supported in this browser. Try Chrome.'
+          : 'Voice logging is not available on this device.',
+      );
       return;
     }
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setError('Speech recognition is not supported in this browser. Try Chrome.');
+
+    const recognizer = createSpeechRecognizer({
+      onTranscript: setTranscript,
+      onError: (msg) => {
+        setError(msg);
+        setRecording(false);
+      },
+      onEnd: () => setRecording(false),
+    });
+
+    if (!recognizer) {
+      setError('Could not start voice recognition.');
       return;
     }
-    const recognition = new SpeechRecognition();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = 'en-US';
-    recognitionRef.current = recognition;
 
-    recognition.onresult = (event: any) => {
-      let full = '';
-      for (let i = 0; i < event.results.length; i++) {
-        full += event.results[i][0].transcript + ' ';
-      }
-      setTranscript(full.trim());
-    };
-    recognition.onerror = (event: any) => {
-      setError(`Mic error: ${event.error}`);
-      setRecording(false);
-    };
-    recognition.onend = () => setRecording(false);
-
-    recognition.start();
+    recognizerRef.current = recognizer;
     setRecording(true);
+    try {
+      await recognizer.start();
+    } catch (e: any) {
+      setError(e?.message ?? 'Could not start voice recognition.');
+      setRecording(false);
+    }
   };
 
   const stopRecording = () => {
-    recognitionRef.current?.stop();
+    recognizerRef.current?.stop();
     setRecording(false);
   };
 

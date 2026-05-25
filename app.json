@@ -16,7 +16,8 @@
       "bundleIdentifier": "com.nextsize.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMicrophoneUsageDescription": "Next Size uses your microphone to log clothing items by voice."
+        "NSMicrophoneUsageDescription": "Next Size uses your microphone to log clothing items by voice.",
+        "NSSpeechRecognitionUsageDescription": "Next Size converts your spoken inventory descriptions into text on device using Apple's speech recognition."
       }
     },
     "android": {
@@ -37,7 +38,8 @@
     "plugins": [
       "expo-sqlite",
       "expo-router",
-      "@sentry/react-native"
+      "@sentry/react-native",
+      "expo-speech-recognition"
     ],
     "extra": {
       "router": {},
