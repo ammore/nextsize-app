@@ -24,8 +24,19 @@ Living list of features, polish items, and technical improvements to tackle next
 
 ## iOS & App Polish
 
-- [ ] **Real-device TestFlight build** — run `eas build --platform ios --profile preview` to test physical camera, Apple Speech Recognition, and layout on an actual iPhone.
+- [ ] **Update Xcode / iOS SDK before Feb 2027 App Store Connect deadline** *(priority)*
+  - Apple flagged Build 15's iOS SDK as expiring in February.
+  - Update the EAS iOS build image in `eas.json` (e.g. `ios.image` to latest Xcode / iOS SDK supported by EAS) and check whether Expo SDK / React Native needs an upgrade (`npx expo install --fix`) for full compatibility.
+  - Verify cleanly with local `Xcode 26.2` before submitting the next TestFlight build.
 - [ ] **Audit remaining screens on iOS** — check Staples, Settings, and modals for spacing, keyboard avoidance, and dark/light text contrast.
+
+## Analytics & Observability
+
+- [ ] **Install PostHog SDK (`posthog-react-native`)**
+  - Configure `PostHogProvider` in `app/_layout.tsx` with `EXPO_PUBLIC_POSTHOG_API_KEY` and `EXPO_PUBLIC_POSTHOG_HOST` (in `.env.local` + `eas.json` / EAS env vars).
+  - Identify users on sign-in (`posthog.identify`) and reset on sign-out (`posthog.reset`).
+  - Track core product events: screen views, `item_logged`, `voice_log_parsed`, `voice_log_saved`, `photo_match_started`, `photo_match_saved`, and `gap_item_tapped`.
+  - Optionally explore PostHog feature flags (to replace/back `constants/flags.ts`) and mobile session replay.
 
 ## Code Quality & Maintenance
 
