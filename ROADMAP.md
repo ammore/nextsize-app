@@ -24,10 +24,9 @@ Living list of features, polish items, and technical improvements to tackle next
 
 ## iOS & App Polish
 
-- [ ] **Update Xcode / iOS SDK before Feb 2027 App Store Connect deadline** *(priority)*
-  - Apple flagged Build 15's iOS SDK as expiring in February.
-  - Update the EAS iOS build image in `eas.json` (e.g. `ios.image` to latest Xcode / iOS SDK supported by EAS) and check whether Expo SDK / React Native needs an upgrade (`npx expo install --fix`) for full compatibility.
-  - Verify cleanly with local `Xcode 26.2` before submitting the next TestFlight build.
+- [ ] **Update to Xcode 27 / iOS 27 SDK before Feb 2027 App Store Connect deadline** *(priority)*
+  - Apple flagged Build 15 as needing **Xcode 27** (iOS 27 SDK) by February.
+  - Update local Xcode (`26.2` → `27`), pin the Xcode 27 build image in `eas.json` (`ios.image`), and check whether Expo SDK / React Native needs an upgrade (`npx expo install --fix`) for full Xcode 27 compatibility before submitting the next TestFlight build.
 - [ ] **Audit remaining screens on iOS** — check Staples, Settings, and modals for spacing, keyboard avoidance, and dark/light text contrast.
 
 ## Analytics & Observability
