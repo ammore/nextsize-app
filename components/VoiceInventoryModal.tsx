@@ -10,6 +10,7 @@ import {
   TextInput,
   Platform,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { apiFetch, ApiError } from '../lib/api';
 import { addItem } from '../services/inventory';
 import { createStaple } from '../services/staples';
@@ -41,6 +42,7 @@ interface Props {
   visible: boolean;
   onClose: () => void;
   onSaved: () => void;
+  onMatchPhotos?: (savedItemIds: string[]) => void;
   householdId: string;
   // lookup data
   brands: { id: string; label: string }[];
@@ -49,11 +51,11 @@ interface Props {
   sizes: { id: string; label: string }[];
 }
 
-type Screen = 'record' | 'review';
+type Screen = 'record' | 'review' | 'saved';
 
 
 export default function VoiceInventoryModal({
-  visible, onClose, onSaved, householdId,
+  visible, onClose, onSaved, onMatchPhotos, householdId,
   brands, sources, itemTypes, sizes,
 }: Props) {
   const [screen, setScreen] = useState<Screen>('record');
@@ -61,6 +63,7 @@ export default function VoiceInventoryModal({
   const [transcript, setTranscript] = useState('');
   const [parsing, setParsing] = useState(false);
   const [parsedItems, setParsedItems] = useState<ParsedItem[]>([]);
+  const [savedItemIds, setSavedItemIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newStapleIndex, setNewStapleIndex] = useState<number | null>(null);
@@ -79,6 +82,7 @@ export default function VoiceInventoryModal({
       setRecording(false);
       setTranscript('');
       setParsedItems([]);
+      setSavedItemIds([]);
       setError(null);
       setNewStapleIndex(null);
       setNewStapleName('');
@@ -214,6 +218,7 @@ export default function VoiceInventoryModal({
   const handleSave = async () => {
     setSaving(true);
     setError(null);
+    const createdIds: string[] = [];
     try {
       for (const item of parsedItems) {
         if (!item.name.trim() || !item.sizeId) {
@@ -243,14 +248,14 @@ export default function VoiceInventoryModal({
           return;
         }
 
-        await addItem({
+        const created = await addItem({
           household_id: householdId,
           item_type_id: itemTypeId,
           size_id: item.sizeId,
           brand_id: brandId,
           source_id: sourceId,
           condition: item.condition,
-          gender: FLAGS.GENDER ? item.gender : undefined,
+          gender: FLAGS.GENDER ? item.gender : null,
           child_id: null,
           fit_size_id: null,
           photo_url: null,
@@ -261,9 +266,15 @@ export default function VoiceInventoryModal({
             brands.find((b) => b.id === item.brandId)?.label === 'Other' && item.brand ? `brand: ${item.brand}` : null,
           ].filter(Boolean).join(' — ') || null,
         });
+        createdIds.push(created.id);
       }
       onSaved();
-      onClose();
+      if (onMatchPhotos && createdIds.length > 0) {
+        setSavedItemIds(createdIds);
+        setScreen('saved');
+      } else {
+        onClose();
+      }
     } catch (e: any) {
       setError(e.message ?? 'Failed to save items');
     } finally {
@@ -278,7 +289,11 @@ export default function VoiceInventoryModal({
           <Text style={styles.cancel}>Cancel</Text>
         </TouchableOpacity>
         <Text style={styles.title}>
-          {screen === 'record' ? 'Voice Logging' : `Review (${parsedItems.length} items)`}
+          {screen === 'record'
+            ? 'Voice Logging'
+            : screen === 'review'
+              ? `Review (${parsedItems.length} items)`
+              : 'Items Saved'}
         </Text>
         {screen === 'review' ? (
           <TouchableOpacity onPress={handleSave} disabled={saving || parsedItems.length === 0}>
@@ -297,7 +312,11 @@ export default function VoiceInventoryModal({
             onPress={recording ? stopRecording : startRecording}
             disabled={parsing}
           >
-            <Text style={styles.micIcon}>{recording ? '⏹' : '🎙'}</Text>
+            <Ionicons
+              name={recording ? 'stop' : 'mic'}
+              size={42}
+              color={Colors.white}
+            />
           </TouchableOpacity>
           <Text style={styles.micHint}>
             {recording ? 'Listening… tap to stop' : 'Tap to start talking'}
@@ -331,7 +350,7 @@ export default function VoiceInventoryModal({
             </TouchableOpacity>
           ) : null}
         </View>
-      ) : (
+      ) : screen === 'review' ? (
         <ScrollView style={styles.reviewScreen} contentContainerStyle={styles.reviewContent}>
           <Text style={styles.reviewHint}>
             Review what AI found. Edit anything that's wrong, then tap Save all.
@@ -536,6 +555,30 @@ export default function VoiceInventoryModal({
             <Text style={styles.backButtonText}>← Re-record</Text>
           </TouchableOpacity>
         </ScrollView>
+      ) : (
+        <View style={styles.savedScreen}>
+          <View style={styles.savedIconCircle}>
+            <Text style={styles.savedIcon}>✓</Text>
+          </View>
+          <Text style={styles.savedTitle}>
+            Saved {savedItemIds.length} {savedItemIds.length === 1 ? 'item' : 'items'}!
+          </Text>
+          <Text style={styles.savedSubtitle}>
+            Want to upload photos now and let AI match each one to the items you just logged?
+          </Text>
+          <TouchableOpacity
+            style={styles.parseButton}
+            onPress={() => onMatchPhotos?.(savedItemIds)}
+          >
+            <View style={styles.parseButtonRow}>
+              <Ionicons name="images-outline" size={18} color={Colors.white} />
+              <Text style={styles.parseButtonText}>Add & Match Photos</Text>
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.doneLaterButton} onPress={onClose}>
+            <Text style={styles.doneLaterText}>Done for now</Text>
+          </TouchableOpacity>
+        </View>
       )}
     </Modal>
   );
@@ -600,6 +643,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   parseButtonDisabled: { opacity: 0.6 },
+  parseButtonRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   parseButtonText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
 
   // Review screen
@@ -683,4 +727,26 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 4,
   },
+  savedScreen: {
+    flex: 1,
+    backgroundColor: Colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.xl,
+    gap: Spacing.md,
+  },
+  savedIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: Colors.forestGreen,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.xs,
+  },
+  savedIcon: { fontSize: 36, color: Colors.white, fontWeight: '700' },
+  savedTitle: { fontSize: FontSize.xl, fontWeight: '700', color: Colors.charcoal, textAlign: 'center' },
+  savedSubtitle: { fontSize: FontSize.sm, color: Colors.muted, textAlign: 'center', lineHeight: 20, marginBottom: Spacing.sm },
+  doneLaterButton: { paddingVertical: Spacing.sm, paddingHorizontal: Spacing.lg },
+  doneLaterText: { fontSize: FontSize.md, color: Colors.muted, fontWeight: '600' },
 });

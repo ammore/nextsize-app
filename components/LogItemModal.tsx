@@ -6,13 +6,21 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
+  Image,
   StyleSheet,
   ActivityIndicator,
   Alert,
   Platform,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { addItem, updateItem } from '../services/inventory';
 import { getLookups } from '../services/lookups';
+import {
+  pickPhotosFromLibrary,
+  takePhotoWithCamera,
+  uploadItemPhoto,
+  removeItemPhoto,
+} from '../services/photos';
 import { Colors, Spacing, FontSize, Radius } from '../constants/theme';
 import { FLAGS } from '../constants/flags';
 import { Condition, Gender, Item } from '../types';
@@ -62,6 +70,8 @@ export default function LogItemModal({
   const [fitSizeId, setFitSizeId] = useState('');
   const [gender, setGender] = useState<Gender | null>(null);
   const [notes, setNotes] = useState('');
+  const [localPhotoUri, setLocalPhotoUri] = useState<string | null>(null);
+  const [photoRemoved, setPhotoRemoved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sizeError, setSizeError] = useState<string | null>(null);
@@ -77,8 +87,44 @@ export default function LogItemModal({
     setFitSizeId(item?.fit_size_id ?? '');
     setGender(item?.gender ?? null);
     setNotes(item?.notes ?? '');
+    setLocalPhotoUri(null);
+    setPhotoRemoved(false);
+    setError(null);
     loadLookups();
   }, [visible]);
+
+  const displayedPhotoUri = localPhotoUri ?? (!photoRemoved ? item?.photo_signed_url ?? null : null);
+
+  const handleChoosePhoto = async () => {
+    setError(null);
+    try {
+      const picked = await pickPhotosFromLibrary({ multiple: false });
+      if (picked[0]) {
+        setLocalPhotoUri(picked[0].uri);
+        setPhotoRemoved(false);
+      }
+    } catch (e: any) {
+      setError(e?.message ?? 'Could not choose photo');
+    }
+  };
+
+  const handleTakePhoto = async () => {
+    setError(null);
+    try {
+      const photo = await takePhotoWithCamera();
+      if (photo) {
+        setLocalPhotoUri(photo.uri);
+        setPhotoRemoved(false);
+      }
+    } catch (e: any) {
+      setError(e?.message ?? 'Could not open camera');
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    setLocalPhotoUri(null);
+    setPhotoRemoved(true);
+  };
 
   const loadLookups = async () => {
     try {
@@ -111,11 +157,16 @@ export default function LogItemModal({
           brand_id: brandId,
           source_id: sourceId,
           condition,
-          gender: FLAGS.GENDER ? gender : undefined,
+          gender: FLAGS.GENDER ? gender : null,
           notes: notes.trim() || null,
         });
+        if (localPhotoUri) {
+          await uploadItemPhoto(item!.id, localPhotoUri);
+        } else if (photoRemoved && item?.photo_url) {
+          await removeItemPhoto(item!.id);
+        }
       } else {
-        await addItem({
+        const created = await addItem({
           household_id: householdId,
           item_type_id: itemTypeId,
           size_id: sizeId,
@@ -123,11 +174,14 @@ export default function LogItemModal({
           brand_id: brandId,
           source_id: sourceId,
           condition,
-          gender: FLAGS.GENDER ? gender : undefined,
+          gender: FLAGS.GENDER ? gender : null,
           child_id: null,
           photo_url: null,
           notes: notes.trim() || null,
         });
+        if (localPhotoUri) {
+          await uploadItemPhoto(created.id, localPhotoUri);
+        }
       }
       onSaved();
       onClose();
@@ -157,6 +211,33 @@ export default function LogItemModal({
 
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
         {error && <Text style={styles.errorText}>{error}</Text>}
+
+        {/* Photo */}
+        <Text style={styles.label}>Photo <Text style={styles.labelOptional}>(optional)</Text></Text>
+        <View style={styles.photoRow}>
+          {displayedPhotoUri ? (
+            <Image source={{ uri: displayedPhotoUri }} style={styles.photoPreview} />
+          ) : (
+            <View style={styles.photoEmpty}>
+              <Ionicons name="camera-outline" size={28} color={Colors.muted} />
+            </View>
+          )}
+          <View style={styles.photoActions}>
+            <TouchableOpacity style={styles.photoButton} onPress={handleChoosePhoto} disabled={saving}>
+              <Text style={styles.photoButtonText}>
+                {displayedPhotoUri ? 'Replace photo' : 'Choose photo'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.photoButton} onPress={handleTakePhoto} disabled={saving}>
+              <Text style={styles.photoButtonText}>Take photo</Text>
+            </TouchableOpacity>
+            {displayedPhotoUri ? (
+              <TouchableOpacity style={styles.photoRemoveButton} onPress={handleRemovePhoto} disabled={saving}>
+                <Text style={styles.photoRemoveText}>Remove</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
 
         {/* Item type */}
         <Text style={styles.label}>Item type</Text>
@@ -202,7 +283,7 @@ export default function LogItemModal({
               </TouchableOpacity>
             ))}
             {sizes.length === 0 && (
-              <Text style={styles.errorText}>No sizes loaded — run migration 007 in Supabase SQL editor.</Text>
+              <Text style={styles.errorText}>No sizes loaded — try reopening this screen.</Text>
             )}
           </View>
         )}
@@ -373,4 +454,45 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
     marginTop: Spacing.xs,
   },
+  photoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    marginTop: Spacing.xs,
+  },
+  photoPreview: {
+    width: 84,
+    height: 84,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  photoEmpty: {
+    width: 84,
+    height: 84,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoEmptyIcon: { fontSize: 28 },
+  photoActions: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs },
+  photoButton: {
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs + 2,
+  },
+  photoButtonText: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.charcoal },
+  photoRemoveButton: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs + 2,
+  },
+  photoRemoveText: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.danger },
 });

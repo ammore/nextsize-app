@@ -4,18 +4,21 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
+  Image,
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../lib/AuthContext';
 import { useInventory } from '../../hooks/useInventory';
 import { useStaples } from '../../hooks/useStaples';
 import { useSizes } from '../../hooks/useSizes';
 import LogItemModal from '../../components/LogItemModal';
 import VoiceInventoryModal from '../../components/VoiceInventoryModal';
+import PhotoMatchModal from '../../components/PhotoMatchModal';
 import { deleteItem } from '../../services/inventory';
 import { getLookups } from '../../services/lookups';
 import { Colors, Spacing, FontSize, Radius } from '../../constants/theme';
@@ -37,6 +40,8 @@ export default function InventoryScreen() {
   const { labelFor: sizeLabel } = useSizes();
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [photoMatchOpen, setPhotoMatchOpen] = useState(false);
+  const [photoMatchScopedIds, setPhotoMatchScopedIds] = useState<string[] | undefined>();
   const [editingItem, setEditingItem] = useState<Item | undefined>();
   const [logItemTypeId, setLogItemTypeId] = useState<string | undefined>();
   const [logItemTypeLabel, setLogItemTypeLabel] = useState<string | undefined>();
@@ -67,6 +72,18 @@ export default function InventoryScreen() {
     for (const s of staples) map.set(s.id, s.label);
     return map;
   }, [staples]);
+
+  const unphotographedCount = useMemo(
+    () => items.filter((item) => !item.photo_url).length,
+    [items]
+  );
+
+  const openPhotoMatchFromVoice = (savedIds: string[]) => {
+    setVoiceModalOpen(false);
+    setPhotoMatchScopedIds(savedIds);
+    // Give iOS UIKit a brief moment to dismiss the voice sheet before presenting the next sheet
+    setTimeout(() => setPhotoMatchOpen(true), Platform.OS === 'ios' ? 350 : 50);
+  };
 
   // Group items by item_type_id
   const groups = useMemo(() => {
@@ -115,11 +132,24 @@ export default function InventoryScreen() {
       <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <Text style={styles.title}>Inventory</Text>
         <View style={styles.headerButtons}>
+          {items.length > 0 ? (
+            <TouchableOpacity
+              style={styles.micButton}
+              onPress={() => {
+                setPhotoMatchScopedIds(undefined);
+                setPhotoMatchOpen(true);
+              }}
+              accessibilityLabel="Match photos with AI"
+            >
+              <Ionicons name="images-outline" size={18} color={Colors.forestGreen} />
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             style={styles.micButton}
             onPress={() => setVoiceModalOpen(true)}
+            accessibilityLabel="Voice logging"
           >
-            <Text style={styles.micButtonText}>🎙</Text>
+            <Ionicons name="mic-outline" size={19} color={Colors.forestGreen} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.addButton}
@@ -191,11 +221,24 @@ export default function InventoryScreen() {
           visible={voiceModalOpen}
           onClose={() => setVoiceModalOpen(false)}
           onSaved={refresh}
+          onMatchPhotos={openPhotoMatchFromVoice}
           householdId={household.id}
           brands={lookups.brands}
           sources={lookups.sources}
           itemTypes={lookups.itemTypes}
           sizes={lookups.sizes}
+        />
+      )}
+      {household && (
+        <PhotoMatchModal
+          visible={photoMatchOpen}
+          onClose={() => {
+            setPhotoMatchOpen(false);
+            setPhotoMatchScopedIds(undefined);
+          }}
+          onSaved={refresh}
+          scopedItemIds={photoMatchScopedIds}
+          unphotographedCount={unphotographedCount}
         />
       )}
     </View>
@@ -206,9 +249,13 @@ function ItemCard({ item, sizeLabel, onEdit, onDelete }: { item: Item; sizeLabel
   return (
     <TouchableOpacity style={styles.card} onPress={onEdit} onLongPress={onDelete} activeOpacity={0.8}>
       <View style={styles.cardLeft}>
-        <View style={styles.photoPlaceholder}>
-          <Text style={styles.photoPlaceholderText}>📷</Text>
-        </View>
+        {item.photo_signed_url ? (
+          <Image source={{ uri: item.photo_signed_url }} style={styles.photoThumb} />
+        ) : (
+          <View style={styles.photoPlaceholder}>
+            <Ionicons name="camera-outline" size={22} color={Colors.muted} />
+          </View>
+        )}
       </View>
       <View style={styles.cardBody}>
         <View style={styles.cardRow}>
@@ -286,12 +333,20 @@ const styles = StyleSheet.create({
   },
   cardLeft: {},
   photoPlaceholder: {
-    width: 48,
-    height: 48,
+    width: 56,
+    height: 56,
     borderRadius: Radius.sm,
     backgroundColor: Colors.cream,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  photoThumb: {
+    width: 56,
+    height: 56,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.cream,
     borderWidth: 1,
     borderColor: Colors.border,
   },

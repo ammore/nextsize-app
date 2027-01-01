@@ -3,8 +3,8 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { auth } from './auth.js';
 import { getPool, query } from './db.js';
-import { parseVoiceTranscript } from './gemini.js';
-import { createPhotoReadUrl, createPhotoUploadUrl } from './s3.js';
+import { matchPhotosToItems, parseVoiceTranscript } from './gemini.js';
+import { createPhotoReadUrl, createPhotoUploadUrl, deletePhoto } from './s3.js';
 
 type AuthUser = { id: string; email: string; name: string };
 type Variables = {
@@ -315,6 +315,21 @@ app.delete('/api/children/:id', async (c) => {
 
 // ── Inventory Items ───────────────────────────────────────────────────────────
 
+async function attachSignedPhotoUrl<T extends { photo_url?: string | null }>(
+  row: T
+): Promise<T & { photo_signed_url: string | null }> {
+  if (!row.photo_url) {
+    return { ...row, photo_signed_url: null };
+  }
+  try {
+    const signed = await createPhotoReadUrl(row.photo_url);
+    return { ...row, photo_signed_url: signed };
+  } catch (err) {
+    console.error('Failed to sign photo URL:', err);
+    return { ...row, photo_signed_url: null };
+  }
+}
+
 app.get('/api/items', async (c) => {
   const householdId = c.get('householdId');
   if (!householdId) return c.json({ items: [] });
@@ -323,7 +338,8 @@ app.get('/api/items', async (c) => {
     `select * from public.item where household_id = $1 order by created_at desc`,
     [householdId]
   );
-  return c.json({ items: res.rows });
+  const items = await Promise.all(res.rows.map((row) => attachSignedPhotoUrl(row)));
+  return c.json({ items });
 });
 
 app.post('/api/items', async (c) => {
@@ -350,7 +366,8 @@ app.post('/api/items', async (c) => {
       b.notes || null,
     ]
   );
-  return c.json({ item: res.rows[0] }, { status: 201 });
+  const item = await attachSignedPhotoUrl(res.rows[0]);
+  return c.json({ item }, { status: 201 });
 });
 
 app.patch('/api/items/:id', async (c) => {
@@ -372,6 +389,15 @@ app.patch('/api/items/:id', async (c) => {
     'notes',
   ] as const;
 
+  let previousPhotoUrl: string | null = null;
+  if ('photo_url' in patch) {
+    const prev = await query<{ photo_url: string | null }>(
+      `select photo_url from public.item where id = $1 and household_id = $2`,
+      [id, householdId]
+    );
+    previousPhotoUrl = prev.rows[0]?.photo_url ?? null;
+  }
+
   const sets: string[] = [];
   const values: unknown[] = [];
   for (const field of allowed) {
@@ -390,17 +416,37 @@ app.patch('/api/items/:id', async (c) => {
     values
   );
   if (!res.rows[0]) return c.json({ error: 'Item not found' }, 404);
-  return c.json({ item: res.rows[0] });
+
+  // Best-effort cleanup of replaced/removed S3 photo
+  const nextPhotoUrl = res.rows[0].photo_url as string | null;
+  if (
+    previousPhotoUrl &&
+    previousPhotoUrl !== nextPhotoUrl &&
+    previousPhotoUrl.startsWith(`households/${householdId}/`)
+  ) {
+    deletePhoto(previousPhotoUrl).catch((err) =>
+      console.error('Failed to delete replaced photo:', err)
+    );
+  }
+
+  const item = await attachSignedPhotoUrl(res.rows[0]);
+  return c.json({ item });
 });
 
 app.delete('/api/items/:id', async (c) => {
   const householdId = c.get('householdId');
   if (!householdId) return c.json({ error: 'No household' }, 400);
 
-  await query(`delete from public.item where id = $1 and household_id = $2`, [
-    c.req.param('id'),
-    householdId,
-  ]);
+  const res = await query<{ photo_url: string | null }>(
+    `delete from public.item where id = $1 and household_id = $2 returning photo_url`,
+    [c.req.param('id'), householdId]
+  );
+  const deletedPhotoUrl = res.rows[0]?.photo_url;
+  if (deletedPhotoUrl && deletedPhotoUrl.startsWith(`households/${householdId}/`)) {
+    deletePhoto(deletedPhotoUrl).catch((err) =>
+      console.error('Failed to delete item photo:', err)
+    );
+  }
   return c.json({ ok: true });
 });
 
@@ -651,6 +697,111 @@ app.post('/api/parse-inventory', async (c) => {
   }
 });
 
+// ── AI Photo-to-Item Matching (Google Gemini Multimodal) ──────────────────────
+
+app.post('/api/match-photos', async (c) => {
+  const householdId = c.get('householdId');
+  if (!householdId) return c.json({ error: 'No household' }, 400);
+
+  const body = await c.req.json();
+  const photos = Array.isArray(body.photos) ? body.photos : [];
+  const itemIds = Array.isArray(body.itemIds)
+    ? body.itemIds.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+    : [];
+  const includeWithPhotos = Boolean(body.includeWithPhotos);
+
+  if (photos.length === 0) {
+    return c.json({ error: 'At least one photo is required' }, 400);
+  }
+  if (photos.length > 15) {
+    return c.json({ error: 'Please match up to 15 photos at a time' }, 400);
+  }
+
+  for (const p of photos) {
+    if (!p?.id || !p?.base64 || typeof p.base64 !== 'string') {
+      return c.json({ error: 'Each photo must include id and base64 image data' }, 400);
+    }
+  }
+
+  const candidateQuery =
+    itemIds.length > 0
+      ? await query<{
+          id: string;
+          item_type: string;
+          brand: string;
+          size: string;
+          condition: string;
+          gender: string | null;
+          notes: string | null;
+          photo_url: string | null;
+        }>(
+          `select i.id,
+                  it.label as item_type,
+                  b.label as brand,
+                  s.label as size,
+                  i.condition,
+                  i.gender,
+                  i.notes,
+                  i.photo_url
+           from public.item i
+           join public.item_type it on it.id = i.item_type_id
+           join public.brand b on b.id = i.brand_id
+           join public.size s on s.id = i.size_id
+           where i.household_id = $1 and i.id = any($2::uuid[])
+           order by i.created_at desc`,
+          [householdId, itemIds]
+        )
+      : await query<{
+          id: string;
+          item_type: string;
+          brand: string;
+          size: string;
+          condition: string;
+          gender: string | null;
+          notes: string | null;
+          photo_url: string | null;
+        }>(
+          `select i.id,
+                  it.label as item_type,
+                  b.label as brand,
+                  s.label as size,
+                  i.condition,
+                  i.gender,
+                  i.notes,
+                  i.photo_url
+           from public.item i
+           join public.item_type it on it.id = i.item_type_id
+           join public.brand b on b.id = i.brand_id
+           join public.size s on s.id = i.size_id
+           where i.household_id = $1 ${includeWithPhotos ? '' : 'and i.photo_url is null'}
+           order by i.created_at desc
+           limit 50`,
+          [householdId]
+        );
+
+  const candidates = candidateQuery.rows.map((r) => ({
+    id: r.id,
+    itemType: r.item_type,
+    brand: r.brand,
+    size: r.size,
+    condition: r.condition,
+    gender: r.gender,
+    notes: r.notes,
+    hasPhoto: Boolean(r.photo_url),
+  }));
+
+  try {
+    const matches = await matchPhotosToItems(photos, candidates);
+    return c.json({ matches, candidates });
+  } catch (err) {
+    console.error('POST /api/match-photos error:', err);
+    return c.json(
+      { error: err instanceof Error ? err.message : 'Failed to match photos' },
+      500
+    );
+  }
+});
+
 // ── Item Photo Storage (AWS S3 Presigned URLs) ────────────────────────────────
 
 app.post('/api/photos/upload-url', async (c) => {
@@ -660,7 +811,7 @@ app.post('/api/photos/upload-url', async (c) => {
   const { itemId, contentType } = await c.req.json();
   if (!itemId) return c.json({ error: 'itemId required' }, 400);
 
-  const key = `households/${householdId}/items/${itemId}.jpg`;
+  const key = `households/${householdId}/items/${itemId}-${Date.now()}.jpg`;
   const uploadUrl = await createPhotoUploadUrl(key, contentType || 'image/jpeg');
   return c.json({ path: key, uploadUrl });
 });

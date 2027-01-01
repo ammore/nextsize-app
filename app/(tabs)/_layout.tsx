@@ -1,4 +1,5 @@
 import { Tabs } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/theme';
 
 export default function TabsLayout() {
@@ -20,28 +21,49 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="gaps"
-        options={{ title: 'Gaps', tabBarIcon: ({ color }) => <TabIcon label="◎" color={color} /> }}
+        options={{
+          title: 'Gaps',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="analytics-outline" size={size - 2} color={color} />
+          ),
+        }}
       />
       <Tabs.Screen
         name="shopping"
-        options={{ title: 'Shopping', tabBarIcon: ({ color }) => <TabIcon label="🛍" color={color} /> }}
+        options={{
+          title: 'Shopping',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="bag-outline" size={size - 2} color={color} />
+          ),
+        }}
       />
       <Tabs.Screen
         name="inventory"
-        options={{ title: 'Inventory', tabBarIcon: ({ color }) => <TabIcon label="📦" color={color} /> }}
+        options={{
+          title: 'Inventory',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="shirt-outline" size={size - 2} color={color} />
+          ),
+        }}
       />
       <Tabs.Screen
         name="staples"
-        options={{ title: 'Staples', tabBarIcon: ({ color }) => <TabIcon label="📋" color={color} /> }}
+        options={{
+          title: 'Staples',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="list-outline" size={size - 2} color={color} />
+          ),
+        }}
       />
       <Tabs.Screen
         name="settings"
-        options={{ title: 'Settings', tabBarIcon: ({ color }) => <TabIcon label="⚙️" color={color} /> }}
+        options={{
+          title: 'Settings',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="settings-outline" size={size - 2} color={color} />
+          ),
+        }}
       />
     </Tabs>
   );
-}
-
-function TabIcon({ label, color }: { label: string; color: string }) {
-  return null; // Replace with proper icons later
 }

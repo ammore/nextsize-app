@@ -103,6 +103,7 @@ export interface Item {
   condition: Condition;
   fit_size_id: string | null;
   photo_url: string | null;
+  photo_signed_url?: string | null;
   notes: string | null;
   gender: Gender | null;
   created_at: string;

@@ -119,10 +119,10 @@ const styles = StyleSheet.create({
   emptyBody: { fontSize: FontSize.sm, color: Colors.muted, textAlign: 'center' },
   listContent: { paddingHorizontal: Spacing.md, paddingBottom: 40 },
   sectionHeader: {
-    paddingVertical: Spacing.xs,
-    paddingHorizontal: Spacing.sm,
-    marginTop: Spacing.md,
-    marginBottom: Spacing.xs,
+    backgroundColor: Colors.cream,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.sm,
+    paddingHorizontal: Spacing.xs,
   },
   sectionHeaderText: {
     fontSize: FontSize.sm,

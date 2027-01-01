@@ -17,7 +17,9 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSMicrophoneUsageDescription": "Next Size uses your microphone to log clothing items by voice.",
-        "NSSpeechRecognitionUsageDescription": "Next Size converts your spoken inventory descriptions into text on device using Apple's speech recognition."
+        "NSSpeechRecognitionUsageDescription": "Next Size converts your spoken inventory descriptions into text on device using Apple's speech recognition.",
+        "NSCameraUsageDescription": "Next Size uses your camera to take photos of clothing items for your inventory.",
+        "NSPhotoLibraryUsageDescription": "Next Size accesses your photo library so you can attach photos to your clothing inventory."
       }
     },
     "android": {
@@ -39,7 +41,8 @@
       "expo-sqlite",
       "expo-router",
       "@sentry/react-native",
-      "expo-speech-recognition"
+      "expo-speech-recognition",
+      "expo-image-picker"
     ],
     "extra": {
       "router": {},

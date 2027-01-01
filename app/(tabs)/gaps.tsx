@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -30,9 +30,11 @@ export default function GapsScreen() {
   const shoppingCount = getShoppingList(gaps).length;
 
   // Auto-select first child on load
-  if (children.length > 0 && selectedChildId === undefined) {
-    setSelectedChildId(children[0].id);
-  }
+  useEffect(() => {
+    if (children.length > 0 && selectedChildId === undefined) {
+      setSelectedChildId(children[0].id);
+    }
+  }, [children, selectedChildId]);
 
   return (
     <View style={styles.container}>
@@ -148,23 +150,30 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: FontSize.xxl, fontWeight: '700', color: Colors.charcoal },
   shoppingLink: { fontSize: FontSize.sm, color: Colors.forestGreen, fontWeight: '600' },
-  childFilterRow: { maxHeight: 48 },
+  childFilterRow: {
+    flexGrow: 0,
+    flexShrink: 0,
+    marginBottom: Spacing.xs,
+  },
   childFilterContent: {
     paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.xs,
     gap: Spacing.xs,
     alignItems: 'center',
-    paddingBottom: Spacing.sm,
   },
   childPill: {
+    minHeight: 36,
     paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: Radius.pill,
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   childPillActive: { backgroundColor: Colors.forestGreen, borderColor: Colors.forestGreen },
-  childPillText: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.muted },
+  childPillText: { fontSize: FontSize.sm, lineHeight: 18, fontWeight: '600', color: Colors.muted },
   childPillTextActive: { color: Colors.white },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.xl },
   emptyTitle: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.charcoal, marginBottom: Spacing.xs },
