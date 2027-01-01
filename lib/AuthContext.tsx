@@ -1,16 +1,27 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { Session, User } from '@supabase/supabase-js';
-import { supabase } from './supabase';
-import { getHousehold } from '../services/auth';
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { clearStoredToken, getStoredToken, onAuthChange } from './api';
+import { getMe } from '../services/auth';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+}
+
+export interface AuthSession {
+  token: string;
+  user: AuthUser;
+}
 
 interface Household {
   id: string;
   name: string;
+  plan?: 'free' | 'pro';
 }
 
 interface AuthContextValue {
-  session: Session | null;
-  user: User | null;
+  session: AuthSession | null;
+  user: AuthUser | null;
   household: Household | null;
   loading: boolean;
   refreshHousehold: () => Promise<void>;
@@ -25,40 +36,42 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<AuthSession | null>(null);
   const [household, setHousehold] = useState<Household | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadHousehold = async (userId: string) => {
-    const h = await getHousehold(userId);
-    setHousehold(h as Household | null);
-  };
+  const loadSession = useCallback(async () => {
+    const token = await getStoredToken();
+    if (!token) {
+      setSession(null);
+      setHousehold(null);
+      setLoading(false);
+      return;
+    }
 
-  const refreshHousehold = async () => {
-    if (session?.user) await loadHousehold(session.user.id);
-  };
+    try {
+      const me = await getMe();
+      setSession({ token, user: me.user });
+      setHousehold(me.household);
+    } catch {
+      await clearStoredToken();
+      setSession(null);
+      setHousehold(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const refreshHousehold = useCallback(async () => {
+    await loadSession();
+  }, [loadSession]);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      if (data.session?.user) {
-        loadHousehold(data.session.user.id).finally(() => setLoading(false));
-      } else {
-        setLoading(false);
-      }
+    loadSession();
+    return onAuthChange(() => {
+      loadSession();
     });
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      setSession(newSession);
-      if (newSession?.user) {
-        loadHousehold(newSession.user.id);
-      } else {
-        setHousehold(null);
-      }
-    });
-
-    return () => listener.subscription.unsubscribe();
-  }, []);
+  }, [loadSession]);
 
   return (
     <AuthContext.Provider

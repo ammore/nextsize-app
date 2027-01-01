@@ -9,13 +9,14 @@
     "web": "expo start --web",
     "test:unit": "jest",
     "test:e2e": "playwright test",
-    "test": "npm run test:unit && npm run test:e2e"
+    "test": "npm run test:unit && npm run test:e2e",
+    "deploy:web": "EXPO_PUBLIC_API_URL=https://brdbefjuepkogbdofst7xznoam0qsltb.lambda-url.us-east-2.on.aws npx expo export -p web && aws s3 sync dist s3://ammore-app-nextsize-clothing-473320741315 --delete --profile personal && aws cloudfront create-invalidation --distribution-id ELBCYHBPI7BY7 --paths '/*' --profile personal",
+    "deploy:api": "cd api && npm run build:lambda && aws lambda update-function-code --function-name ammore-nextsize-api --zip-file fileb://dist/lambda.zip --region us-east-2 --profile personal"
   },
   "dependencies": {
     "@expo/metro-runtime": "~55.0.6",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@sentry/react-native": "~7.11.0",
-    "@supabase/supabase-js": "^2.99.2",
     "expo": "~55.0.7",
     "expo-constants": "~55.0.9",
     "expo-linking": "~55.0.8",

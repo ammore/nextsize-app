@@ -33,6 +33,11 @@ yarn-error.*
 # local env files
 .env*.local
 .env.test
+.env.migration
+.neon
+api/.env*
+!api/.env.local.example
+api/dist/
 
 # Sentry — contains auth token, use EAS secrets instead
 sentry.properties

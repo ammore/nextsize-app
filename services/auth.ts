@@ -1,68 +1,88 @@
-import { Platform } from 'react-native';
-import { supabase } from '../lib/supabase';
+import { apiFetch, API_URL, clearStoredToken, getStoredToken, setStoredToken } from '../lib/api';
 
-export async function signInWithMagicLink(email: string) {
-  const redirectTo = Platform.OS === 'web'
-    ? window.location.origin
-    : 'nextsize://auth/callback';
+export interface MeResponse {
+  user: { id: string; email: string; name: string };
+  household: { id: string; name: string; plan: 'free' | 'pro' } | null;
+}
 
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { shouldCreateUser: true, emailRedirectTo: redirectTo },
+export async function signInWithPassword(email: string, password: string) {
+  const res = await fetch(`${API_URL}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
   });
-  if (error) throw error;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.message || data?.error || 'Invalid email or password');
+  }
+  const token = res.headers.get('set-auth-token') || data?.token;
+  if (!token) throw new Error('Sign-in succeeded but no session token was returned');
+  await setStoredToken(token);
+  return data;
+}
+
+export async function signUpWithPassword(email: string, password: string, name: string) {
+  const res = await fetch(`${API_URL}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, name: name.trim() || email.split('@')[0] }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.message || data?.error || 'Could not create account');
+  }
+  const token = res.headers.get('set-auth-token') || data?.token;
+  if (!token) throw new Error('Sign-up succeeded but no session token was returned');
+  await setStoredToken(token);
+  return data;
 }
 
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
+  try {
+    await apiFetch('/api/auth/sign-out', { method: 'POST' });
+  } catch {
+    // Always clear local token even if server session already expired
+  }
+  await clearStoredToken();
 }
 
 export async function getSession() {
-  const { data, error } = await supabase.auth.getSession();
-  if (error) throw error;
-  return data.session;
+  const token = await getStoredToken();
+  if (!token) return null;
+  const me = await getMe();
+  return { token, user: me.user };
 }
 
-export async function createHousehold(name: string, userId: string) {
-  const { data: householdId, error } = await supabase.rpc('create_household_for_user', {
-    p_name: name,
-    p_user_id: userId,
+export async function getMe(): Promise<MeResponse> {
+  return apiFetch<MeResponse>('/api/me');
+}
+
+export async function createHousehold(name: string, _userId?: string) {
+  const data = await apiFetch<{ household: { id: string; name: string; plan: string } }>(
+    '/api/households',
+    {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }
+  );
+  return data.household;
+}
+
+export async function getHousehold(_userId?: string) {
+  const me = await getMe();
+  return me.household;
+}
+
+export async function createInvite(): Promise<{ token: string; expiresAt: string }> {
+  return apiFetch<{ token: string; expiresAt: string }>('/api/households/invites', {
+    method: 'POST',
   });
-  if (error) throw error;
-
-  return { id: householdId as string };
 }
 
-export async function getHousehold(userId: string) {
-  const { data, error } = await supabase
-    .from('household_member')
-    .select('household_id, household(id, name, plan)')
-    .eq('user_id', userId)
-    .single();
-  if (error) return null;
-  return data?.household ?? null;
-}
-
-export async function acceptInvite(token: string, userId: string) {
-  const { data: invite, error: iError } = await supabase
-    .from('household_invite')
-    .select()
-    .eq('token', token)
-    .is('accepted_at', null)
-    .gt('expires_at', new Date().toISOString())
-    .single();
-  if (iError || !invite) throw new Error('Invalid or expired invite');
-
-  const { error: mError } = await supabase
-    .from('household_member')
-    .insert({ household_id: invite.household_id, user_id: userId });
-  if (mError) throw mError;
-
-  await supabase
-    .from('household_invite')
-    .update({ accepted_at: new Date().toISOString() })
-    .eq('id', invite.id);
-
-  return invite.household_id;
+export async function acceptInvite(token: string, _userId?: string) {
+  const data = await apiFetch<{ householdId: string }>(
+    `/api/households/invites/${encodeURIComponent(token)}/accept`,
+    { method: 'POST' }
+  );
+  return data.householdId;
 }

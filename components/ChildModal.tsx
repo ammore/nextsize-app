@@ -10,8 +10,8 @@ import {
   ActivityIndicator,
   Platform,
 } from 'react-native';
-import { supabase } from '../lib/supabase';
 import { addChild, updateChild } from '../services/children';
+import { getClothingSizes } from '../services/lookups';
 import { Colors, Spacing, FontSize, Radius } from '../constants/theme';
 import { Child } from '../types';
 
@@ -47,12 +47,9 @@ export default function ChildModal({ visible, onClose, onSaved, householdId, chi
     setLookAhead(child?.look_ahead_count ?? 3);
     setError(null);
 
-    supabase
-      .from('size')
-      .select('id, label, sort_order')
-      .in('unit', ['months', 'T', 'kids'])
-      .order('sort_order')
-      .then(({ data }) => { if (data) setSizes(data); });
+    getClothingSizes()
+      .then((data) => { if (data) setSizes(data); })
+      .catch(() => {});
   }, [visible]);
 
   const handleSave = async () => {

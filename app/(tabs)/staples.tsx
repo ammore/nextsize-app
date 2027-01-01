@@ -25,7 +25,6 @@ import {
 } from '../../services/staples';
 import { Colors, Spacing, FontSize, Radius } from '../../constants/theme';
 import { ItemType, ItemTypeSizeTarget } from '../../types';
-import { supabase } from '../../lib/supabase';
 
 const CLOTHING_SIZES = [
   { id: '20000000-0000-0000-0000-000000000100', label: 'Preemie' },

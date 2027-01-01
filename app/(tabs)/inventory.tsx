@@ -17,7 +17,7 @@ import { useSizes } from '../../hooks/useSizes';
 import LogItemModal from '../../components/LogItemModal';
 import VoiceInventoryModal from '../../components/VoiceInventoryModal';
 import { deleteItem } from '../../services/inventory';
-import { supabase } from '../../lib/supabase';
+import { getLookups } from '../../services/lookups';
 import { Colors, Spacing, FontSize, Radius } from '../../constants/theme';
 import { Item } from '../../types';
 
@@ -49,19 +49,16 @@ export default function InventoryScreen() {
 
   useEffect(() => {
     if (!household) return;
-    Promise.all([
-      supabase.from('brand').select('id, label').or(`household_id.is.null,household_id.eq.${household.id}`).order('label'),
-      supabase.from('source').select('id, label').or(`household_id.is.null,household_id.eq.${household.id}`).order('label'),
-      supabase.from('item_type').select('id, label').eq('household_id', household.id).order('label'),
-      supabase.from('size').select('id, label, sort_order').in('unit', ['months', 'T', 'kids']).order('sort_order'),
-    ]).then(([b, s, t, sz]) => {
-      setLookups({
-        brands: b.data ?? [],
-        sources: s.data ?? [],
-        itemTypes: t.data ?? [],
-        sizes: sz.data ?? [],
-      });
-    });
+    getLookups()
+      .then((data) => {
+        setLookups({
+          brands: data.brands ?? [],
+          sources: data.sources ?? [],
+          itemTypes: data.itemTypes ?? [],
+          sizes: data.sizes ?? [],
+        });
+      })
+      .catch(() => {});
   }, [household?.id]);
 
   // Build a label map for item types

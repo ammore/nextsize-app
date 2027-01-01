@@ -10,8 +10,9 @@ import {
   TextInput,
   Platform,
 } from 'react-native';
-import { supabase } from '../lib/supabase';
+import { apiFetch, ApiError } from '../lib/api';
 import { addItem } from '../services/inventory';
+import { createStaple } from '../services/staples';
 import { bestMatchStaple, normalizeGender } from '../lib/matchStaple';
 import {
   createSpeechRecognizer,
@@ -136,30 +137,26 @@ export default function VoiceInventoryModal({
     setParsing(true);
     setError(null);
     try {
-      const { data: json, error: fnError } = await supabase.functions.invoke('parse-inventory', {
-        body: { transcript },
-      });
-      if (fnError) {
-        const msg = (fnError as any)?.message ?? '';
-        if (msg.includes('402') || (fnError as any)?.status === 402) {
-          setError('Voice logging requires a Pro plan. Upgrade to unlock.');
-        } else {
-          setError(msg || 'Failed to parse transcript');
+      const json = await apiFetch<{ items: Omit<ParsedItem, 'itemTypeId' | 'sizeId' | 'brandId' | 'sourceId'>[] }>(
+        '/api/parse-inventory',
+        {
+          method: 'POST',
+          body: JSON.stringify({ transcript }),
         }
-        return;
-      }
+      );
       if (itemTypes.length === 0) {
         setError('Set up your staples first before adding inventory.');
         return;
       }
-      const raw: Omit<ParsedItem, 'itemTypeId' | 'sizeId' | 'brandId' | 'sourceId'>[] = json?.items ?? [];
+      const raw = json?.items ?? [];
       setParsedItems(raw.map((item) => {
-        // Normalize Claude's size string: strip "size " prefix, lowercase for matching
+        // Normalize size string: strip "size " prefix, lowercase for matching
         const rawSize = (item.size ?? '').replace(/^size\s+/i, '').trim();
-        const sizeId =
-          sizes.find((s) => s.label.toLowerCase() === rawSize.toLowerCase())?.id ??
-          sizes.find((s) => s.label.toLowerCase().replace(/\s/g, '') === rawSize.toLowerCase().replace(/\s/g, ''))?.id ??
-          sizes[0]?.id ?? '';
+        const sizeId = rawSize
+          ? (sizes.find((s) => s.label.toLowerCase() === rawSize.toLowerCase())?.id ??
+            sizes.find((s) => s.label.toLowerCase().replace(/\s/g, '') === rawSize.toLowerCase().replace(/\s/g, ''))?.id ??
+            '')
+          : '';
 
         const gender = normalizeGender((item as any).gender ?? null);
 
@@ -179,7 +176,11 @@ export default function VoiceInventoryModal({
       }));
       setScreen('review');
     } catch (e: any) {
-      setError(e.message ?? 'Something went wrong');
+      if (e instanceof ApiError && e.status === 402) {
+        setError('Voice logging requires a Pro plan. Upgrade to unlock.');
+      } else {
+        setError(e?.message ?? 'Something went wrong');
+      }
     } finally {
       setParsing(false);
     }
@@ -198,13 +199,8 @@ export default function VoiceInventoryModal({
     setCreatingStaple(true);
     setError(null);
     try {
-      const { data, error: dbError } = await supabase
-        .from('item_type')
-        .insert({ label: newStapleName.trim(), household_id: householdId })
-        .select('id, label')
-        .single();
-      if (dbError) throw dbError;
-      setExtraItemTypes((prev) => [...prev, data]);
+      const data = await createStaple(newStapleName.trim());
+      setExtraItemTypes((prev) => [...prev, { id: data.id, label: data.label }]);
       updateItem(index, { itemTypeId: data.id });
       setNewStapleIndex(null);
       setNewStapleName('');
@@ -330,7 +326,7 @@ export default function VoiceInventoryModal({
               {parsing ? (
                 <ActivityIndicator color={Colors.white} />
               ) : (
-                <Text style={styles.parseButtonText}>Parse with Claude →</Text>
+                <Text style={styles.parseButtonText}>Parse with AI →</Text>
               )}
             </TouchableOpacity>
           ) : null}
@@ -338,13 +334,21 @@ export default function VoiceInventoryModal({
       ) : (
         <ScrollView style={styles.reviewScreen} contentContainerStyle={styles.reviewContent}>
           <Text style={styles.reviewHint}>
-            Review what Claude found. Edit anything that's wrong, then tap Save all.
+            Review what AI found. Edit anything that's wrong, then tap Save all.
           </Text>
+
+          {parsedItems.some((item) => !item.sizeId) && (
+            <View style={styles.missingBanner}>
+              <Text style={styles.missingBannerText}>
+                Some items are missing a size — select a highlighted size before saving.
+              </Text>
+            </View>
+          )}
 
           {error && <Text style={styles.errorText}>{error}</Text>}
 
           {parsedItems.map((item, index) => (
-            <View key={index} style={styles.itemCard}>
+            <View key={index} style={[styles.itemCard, !item.sizeId && styles.itemCardMissing]}>
               <View style={styles.itemCardHeader}>
                 <Text style={styles.itemIndex}>Item {index + 1}</Text>
                 <TouchableOpacity onPress={() => removeItem(index)}>
@@ -411,11 +415,18 @@ export default function VoiceInventoryModal({
                 placeholderTextColor={Colors.muted}
               />
 
-              <Text style={styles.fieldLabel}>Size *</Text>
+              <View style={styles.fieldLabelRow}>
+                <Text style={[styles.fieldLabel, !item.sizeId && styles.fieldLabelMissing]}>Size *</Text>
+                {!item.sizeId && (
+                  <View style={styles.missingPill}>
+                    <Text style={styles.missingPillText}>Missing — pick a size</Text>
+                  </View>
+                )}
+              </View>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                style={styles.pillScroll}
+                style={[styles.pillScroll, !item.sizeId && styles.pillScrollMissing]}
                 contentContainerStyle={styles.pillScrollContent}
               >
                 {sizes.map((s) => (
@@ -647,4 +658,29 @@ const styles = StyleSheet.create({
   createStapleButtonText: { color: Colors.white, fontWeight: '700', fontSize: FontSize.sm },
 
   errorText: { fontSize: FontSize.sm, color: Colors.danger, textAlign: 'center', marginTop: Spacing.md },
+  missingBanner: {
+    backgroundColor: Colors.danger + '14',
+    borderWidth: 1,
+    borderColor: Colors.danger + '55',
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+  },
+  missingBannerText: { fontSize: FontSize.sm, color: Colors.danger, fontWeight: '600' },
+  itemCardMissing: { borderColor: Colors.danger, borderWidth: 1.5 },
+  fieldLabelRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginTop: Spacing.xs },
+  fieldLabelMissing: { color: Colors.danger, marginTop: 0 },
+  missingPill: {
+    backgroundColor: Colors.danger + '18',
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+  },
+  missingPillText: { fontSize: 10, fontWeight: '700', color: Colors.danger },
+  pillScrollMissing: {
+    backgroundColor: Colors.danger + '0A',
+    borderRadius: Radius.sm,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+  },
 });

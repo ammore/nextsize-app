@@ -11,8 +11,8 @@ import {
   Alert,
   Platform,
 } from 'react-native';
-import { supabase } from '../lib/supabase';
 import { addItem, updateItem } from '../services/inventory';
+import { getLookups } from '../services/lookups';
 import { Colors, Spacing, FontSize, Radius } from '../constants/theme';
 import { FLAGS } from '../constants/flags';
 import { Condition, Gender, Item } from '../types';
@@ -81,19 +81,15 @@ export default function LogItemModal({
   }, [visible]);
 
   const loadLookups = async () => {
-    const [brandsRes, sourcesRes, itemTypesRes, sizesRes] = await Promise.all([
-      supabase.from('brand').select('id, label').or(`household_id.is.null,household_id.eq.${householdId}`).order('label'),
-      supabase.from('source').select('id, label').or(`household_id.is.null,household_id.eq.${householdId}`).order('label'),
-      supabase.from('item_type').select('id, label').eq('household_id', householdId).order('label'),
-      supabase.from('size').select('id, label, sort_order').in('unit', ['months', 'T', 'kids']).order('sort_order'),
-    ]);
-    if (brandsRes.data) setBrands(brandsRes.data);
-    if (sourcesRes.data) setSources(sourcesRes.data);
-    if (itemTypesRes.data) setItemTypes(itemTypesRes.data);
-    if (sizesRes.data) {
-      setSizes(sizesRes.data);
-    } else if (sizesRes.error) {
-      setSizeError(`Size load failed: ${sizesRes.error.message}`);
+    try {
+      const data = await getLookups();
+      setBrands(data.brands ?? []);
+      setSources(data.sources ?? []);
+      setItemTypes(data.itemTypes ?? []);
+      setSizes(data.sizes ?? []);
+      setSizeError(null);
+    } catch (e: any) {
+      setSizeError(`Failed to load options: ${e?.message ?? 'unknown error'}`);
     }
   };
 

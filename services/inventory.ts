@@ -1,38 +1,27 @@
-import { supabase } from '../lib/supabase';
+import { apiFetch } from '../lib/api';
 import { Item } from '../types';
 
-export async function getItems(householdId: string): Promise<Item[]> {
-  const { data, error } = await supabase
-    .from('item')
-    .select('*')
-    .eq('household_id', householdId)
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return data ?? [];
+export async function getItems(_householdId: string): Promise<Item[]> {
+  const data = await apiFetch<{ items: Item[] }>('/api/items');
+  return data.items ?? [];
 }
 
 export async function addItem(item: Omit<Item, 'id' | 'created_at'>): Promise<Item> {
-  const { data, error } = await supabase
-    .from('item')
-    .insert(item)
-    .select()
-    .single();
-  if (error) throw error;
-  return data;
+  const data = await apiFetch<{ item: Item }>('/api/items', {
+    method: 'POST',
+    body: JSON.stringify(item),
+  });
+  return data.item;
 }
 
 export async function updateItem(id: string, patch: Partial<Item>): Promise<Item> {
-  const { data, error } = await supabase
-    .from('item')
-    .update(patch)
-    .eq('id', id)
-    .select()
-    .single();
-  if (error) throw error;
-  return data;
+  const data = await apiFetch<{ item: Item }>(`/api/items/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+  return data.item;
 }
 
 export async function deleteItem(id: string): Promise<void> {
-  const { error } = await supabase.from('item').delete().eq('id', id);
-  if (error) throw error;
+  await apiFetch(`/api/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

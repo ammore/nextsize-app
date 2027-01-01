@@ -1,17 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Size } from '../types';
-import { supabase } from '../lib/supabase';
+import { getClothingSizes } from '../services/lookups';
 
 export function useSizes() {
   const [sizes, setSizes] = useState<Size[]>([]);
 
   useEffect(() => {
-    supabase
-      .from('size')
-      .select('*')
-      .in('unit', ['months', 'T', 'kids'])
-      .order('sort_order')
-      .then(({ data }) => { if (data) setSizes(data); });
+    getClothingSizes()
+      .then(setSizes)
+      .catch(() => {});
   }, []);
 
   const labelFor = (id: string) => sizes.find((s) => s.id === id)?.label ?? id;
